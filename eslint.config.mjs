@@ -30,6 +30,10 @@ export default tseslint.config(
       globals: {
         ...globals.browser,
         ...globals.node,
+        // globals v17 moved explicit resource management (AsyncDisposableStack,
+        // SuppressedError) out of browser/node into builtin/es2027.
+        ...globals.builtin,
+        ...globals.es2027,
       },
       parserOptions: {
         ecmaFeatures: { jsx: true },

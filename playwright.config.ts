@@ -12,12 +12,8 @@ const useDevServer = process.env.E2E_DEV === '1';
 
 export default defineConfig({
   testDir: './e2e',
-  // The production mode compiles before serving, so the first test can wait on
-  // the build. 30s (the default) is too tight for that cold start.
-  timeout: useDevServer ? 30_000 : 90_000,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  // A cold dev-server compile on the first hit is the one genuinely racy moment.
   retries: process.env.CI ? 2 : 1,
   workers: process.env.CI ? 1 : 2,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
@@ -40,7 +36,9 @@ export default defineConfig({
       ? `npm run dev -- --port ${PORT}`
       : `npm run build && npm run start -- --port ${PORT}`,
     url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env.CI,
+    // Reuse is convenient when iterating on the dev server, but in production
+    // mode a stale preview on the port would silently validate an old build.
+    reuseExistingServer: useDevServer && !process.env.CI,
     timeout: 180_000,
   },
 });
