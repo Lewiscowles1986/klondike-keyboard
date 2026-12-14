@@ -18,7 +18,7 @@ A Keyboard-controlled Klondike game, built with AI
 
 ### Setup
 
-1. You must have [NodeJS](https://nodejs.org) installed. This requires NodeJS 22.12 or newer
+1. You must have [NodeJS](https://nodejs.org) installed. This requires NodeJS 22.12 or newer (Node 24 and later also work)
 2. You should have [Git](https://git-scm.org) installed.
 3. Git clone using `git clone https://github.com/LewisCowles1986/klondike-keyboard.git`
 4. Change directory into the cloned folder `cd klondike-keyboard`
@@ -44,6 +44,7 @@ npm test          # unit tests (Jest)
 npm run test:e2e  # end-to-end tests (Playwright; installs Chrome if needed)
 npm run lint      # ESLint
 npm run build     # type-check + production build into dist/
+npm run start     # preview the production build locally (port 4173)
 ```
 
 The end-to-end suite needs a browser. Locally it uses the installed Google Chrome;

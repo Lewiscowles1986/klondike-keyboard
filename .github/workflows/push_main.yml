@@ -30,7 +30,7 @@ jobs:
       - name: Run ESLint
         env:
           SARIF_ESLINT_IGNORE_SUPPRESSED: "true"
-        run: npx eslint --ext .js,.jsx,.ts,.tsx components lib src
+        run: npx eslint --ext .js,.jsx,.ts,.tsx components lib src e2e
             --format @microsoft/eslint-formatter-sarif
             --output-file eslint-results.sarif
         continue-on-error: true
