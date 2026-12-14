@@ -2,6 +2,14 @@ import { defineConfig, devices } from '@playwright/test';
 
 const PORT = Number(process.env.E2E_PORT ?? 5273);
 
+/**
+ * Runs against a production build by default, so the suite exercises the
+ * artifact that actually deploys (including vite `base` rebasing and the
+ * Tailwind theme output). Set E2E_DEV=1 for a fast local iteration loop
+ * against the dev server instead.
+ */
+const useDevServer = process.env.E2E_DEV === '1';
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -25,9 +33,11 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npm run dev -- --port ${PORT}`,
+    command: useDevServer
+      ? `npm run dev -- --port ${PORT}`
+      : `npm run build && npm run start -- --port ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: 180_000,
   },
 });

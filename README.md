@@ -44,10 +44,18 @@ You can start editing the app by modifying `src/App.tsx` and the components in `
 
 ```bash
 npm test          # unit tests (Jest)
-npm run test:e2e  # end-to-end tests (Playwright; installs Chrome if needed)
+npm run test:e2e  # end-to-end tests against a production build
 npm run lint      # ESLint
 npm run build     # type-check + production build into dist/
 npm run start     # preview the production build at /klondike-keyboard/ (port 4173)
+```
+
+`test:e2e` builds and serves `dist/`, so it exercises the artifact that actually
+deploys, including the `/klondike-keyboard/` base path. For a faster loop while
+developing, run against the dev server instead:
+
+```bash
+E2E_DEV=1 npm run test:e2e
 ```
 
 The end-to-end suite needs a browser. Locally it uses the installed Google Chrome;
