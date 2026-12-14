@@ -178,7 +178,7 @@ export function KlondikeSolitaireComponent() {
       case '4':
       case '5':
       case '6':
-      case '7':
+      case '7': {
         const columnIndex = parseInt(e.key) - 1;
         if (selectedWasteCard) {
           moveCards(0, columnIndex, true); // Move from waste to tableau
@@ -197,7 +197,8 @@ export function KlondikeSolitaireComponent() {
           // Try to move the selected cards to the new column
           moveCards(selectedColumn, columnIndex);
         }
-        break;          
+        break;
+      }
       case 'escape':
         setSelectedColumn(null);
         setSelectedCards([]);
@@ -271,31 +272,6 @@ export function KlondikeSolitaireComponent() {
             </div>
           )}
         </div>
-        {false && (
-        <div className="mt-4">
-          <p>Waste cards</p>
-          {waste.map((wasteCard, wasteCardIndex) => (
-            <div key={wasteCardIndex}>
-            {renderCard(
-              wasteCard,
-              visibleWasteCards.map(
-                (card: Card) => `${card.rank}-${card.suit}`
-              ).includes(`${wasteCard.rank}-${wasteCard.suit}`)
-            )}
-            </div>
-          ))}
-        </div>
-        )}
-        {false && (
-        <div className="mt-4">
-          <p>Selected cards</p>
-          {selectedCards.map((selectedCard, selectedCardIndex) => (
-            <div key={selectedCardIndex}>
-            {renderCard(selectedCard, false)}
-            </div>
-          ))}
-        </div>
-        )}
         <div className="mt-4">
           <p>Controls:</p>
           <ul className="list-disc list-inside">
