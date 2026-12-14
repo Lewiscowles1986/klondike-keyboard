@@ -27,7 +27,7 @@ test('theme tokens resolve to real computed colors', async ({ page }) => {
   expect(styles.bodyBackground).toBe('rgb(255, 255, 255)');
   expect(styles.boardBackground).toBe('rgb(255, 255, 255)');
   expect(styles.boardRadius).toBe('8px');
-  // Any invalid color computes to the initial value rather than the token.
-  expect(styles.boardColor).not.toBe('');
-  expect(styles.boardColor).not.toBe('rgba(0, 0, 0, 0)');
+  // Exact value: `color` can never be '' or transparent, so a negative
+  // assertion here would pass even with a broken token.
+  expect(styles.boardColor).toBe('rgb(2, 8, 23)');
 });
