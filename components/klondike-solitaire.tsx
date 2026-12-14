@@ -210,7 +210,7 @@ export function KlondikeSolitaireComponent() {
   };
 
   const renderCard = (card: Card, isSelected: boolean = false) => (
-    <div data-testid="card" className={`w-10 h-14 rounded ${
+    <div data-testid={card.faceUp ? "card" : "card-back"} className={`w-10 h-14 rounded ${
       isSelected ? 'border-2 border-yellow-400' : 'border border-gray-300'
     } ${card.faceUp ? (
       ['♥', '♦'].includes(card.suit) ? 'text-red-500' : 'text-black'

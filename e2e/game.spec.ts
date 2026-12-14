@@ -12,13 +12,11 @@ async function focusBoard(page: Page) {
 }
 
 async function tableauCardCount(page: Page) {
-  const columns = page.getByTestId(/^tableau-\d+$/);
-  const n = await columns.count();
-  let total = 0;
-  for (let i = 0; i < n; i++) {
-    total += await columns.nth(i).getByTestId('card').count();
-  }
-  return total;
+  // Counts face-up and face-down cards alike: a dealt tableau holds 28 cards.
+  return page
+    .getByTestId(/^tableau-\d+$/)
+    .locator('[data-testid="card"], [data-testid="card-back"]')
+    .count();
 }
 
 test.beforeEach(async ({ page }) => {
