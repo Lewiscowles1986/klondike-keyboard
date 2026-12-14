@@ -37,3 +37,7 @@ next-env.d.ts
 
 # Sarif static analysis
 *.sarif
+
+# playwright
+/test-results/
+/playwright-report/
