@@ -12,6 +12,9 @@ const useDevServer = process.env.E2E_DEV === '1';
 
 export default defineConfig({
   testDir: './e2e',
+  // The production mode compiles before serving, so the first test can wait on
+  // the build. 30s (the default) is too tight for that cold start.
+  timeout: useDevServer ? 30_000 : 90_000,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   // A cold dev-server compile on the first hit is the one genuinely racy moment.
