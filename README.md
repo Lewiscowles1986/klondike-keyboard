@@ -31,7 +31,10 @@ A Keyboard-controlled Klondike game, built with AI
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173) with your browser to see the result.
+Open [http://localhost:5173/](http://localhost:5173/) with your browser to see the result.
+
+The app is served under the `/klondike-keyboard/` base path (matching GitHub Pages), so the
+dev server redirects `/` to `/klondike-keyboard/` automatically.
 
 ### Developing
 
@@ -44,7 +47,7 @@ npm test          # unit tests (Jest)
 npm run test:e2e  # end-to-end tests (Playwright; installs Chrome if needed)
 npm run lint      # ESLint
 npm run build     # type-check + production build into dist/
-npm run start     # preview the production build locally (port 4173)
+npm run start     # preview the production build at /klondike-keyboard/ (port 4173)
 ```
 
 The end-to-end suite needs a browser. Locally it uses the installed Google Chrome;
