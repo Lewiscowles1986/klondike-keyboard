@@ -54,7 +54,7 @@ jobs:
           npm ci
           VITE_BASE="$BASE_PATH/" npm run build
           mkdir -p site
-          cp -R dist/. site/
+          cp -R out/. site/
 
       - name: Build pull request previews
         env:
@@ -89,7 +89,7 @@ jobs:
             fi
 
             mkdir -p "site/pr-$number"
-            cp -R "$work/dist/." "site/pr-$number/"
+            cp -R "$work/out/." "site/pr-$number/"
             git worktree remove --force "$work" 2>/dev/null || true
             built=$((built + 1))
           done < "$RUNNER_TEMP/prs.txt"
