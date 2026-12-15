@@ -31,3 +31,43 @@ test('theme tokens resolve to real computed colors', async ({ page }) => {
   // assertion here would pass even with a broken token.
   expect(styles.boardColor).toBe('rgb(2, 8, 23)');
 });
+
+/**
+ * Guards text rendering.
+ *
+ * The Next.js layout carried the antialiasing class and the body font-family
+ * on <body>. Both were dropped silently when the app moved to a Vite
+ * index.html + createRoot, and nothing failed, because no test looked at
+ * text rendering. Assert the computed values so the regression is loud.
+ */
+test('body text uses the intended font and antialiasing', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('board')).toBeVisible();
+
+  const body = await page.evaluate(() => {
+    const cs = getComputedStyle(document.body);
+    return {
+      fontFamily: cs.fontFamily,
+      webkitSmoothing: cs.getPropertyValue('-webkit-font-smoothing'),
+    };
+  });
+
+  expect(body.fontFamily).toBe('Arial, Helvetica, sans-serif');
+  expect(body.webkitSmoothing).toBe('antialiased');
+});
+
+test('no local webfonts are shipped', async ({ page }) => {
+  // The Geist files were self-hosted, referenced by --font-geist-* and
+  // preloaded, but never used by any font-family: every visitor paid ~134 kB
+  // for nothing. Guard against them coming back unused.
+  await page.goto('/');
+
+  const fontRequests: string[] = [];
+  page.on('request', (r) => {
+    if (r.resourceType() === 'font') fontRequests.push(r.url());
+  });
+  await page.reload();
+  await expect(page.getByTestId('board')).toBeVisible();
+
+  expect(fontRequests).toEqual([]);
+});

@@ -101,7 +101,7 @@ I'd heard a lot of hype around it, and rather than try to prove how stupid AI is
 
 This project was originally a [Next.js](https://nextjs.org) app bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app), and has since been moved to a static [Vite](https://vite.dev) + React single-page app because the game has no server-side requirements.
 
-The [Geist](https://vercel.com/font) variable fonts are self-hosted from `public/fonts` and loaded with `@font-face` in `src/globals.css`.
+Text uses the system font stack, with antialiasing enabled in `src/globals.css`.
 
 ## Judgement (opinion)
 
