@@ -56,18 +56,18 @@ test('body text uses the intended font and antialiasing', async ({ page }) => {
   expect(body.webkitSmoothing).toBe('antialiased');
 });
 
-test('no local webfonts are shipped', async ({ page }) => {
-  // The Geist files were self-hosted, referenced by --font-geist-* and
-  // preloaded, but never used by any font-family: every visitor paid ~134 kB
-  // for nothing. Guard against them coming back unused.
+test('ships no webfonts', async ({ page }) => {
+  // The Geist files were self-hosted, preloaded, and referenced by
+  // --font-geist-*, but never matched by any font-family: every visitor paid
+  // ~134 kB for nothing. Asserted via the CSS Font Loading API, which is
+  // synchronous and deterministic; a network-request assertion would depend on
+  // whether the browser happened to fetch the file.
   await page.goto('/');
-
-  const fontRequests: string[] = [];
-  page.on('request', (r) => {
-    if (r.resourceType() === 'font') fontRequests.push(r.url());
-  });
-  await page.reload();
   await expect(page.getByTestId('board')).toBeVisible();
 
-  expect(fontRequests).toEqual([]);
+  const faces = await page.evaluate(() =>
+    Array.from(document.fonts).map((f) => f.family)
+  );
+
+  expect(faces).toEqual([]);
 });
