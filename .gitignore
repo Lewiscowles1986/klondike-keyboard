@@ -15,6 +15,7 @@
 
 # production
 /build
+/dist/
 
 # misc
 .DS_Store
@@ -33,7 +34,13 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
-next-env.d.ts
 
 # Sarif static analysis
 *.sarif
+
+# playwright
+/test-results/
+/playwright-report/
+
+# vite
+.vite/

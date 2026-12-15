@@ -178,7 +178,7 @@ export function KlondikeSolitaireComponent() {
       case '4':
       case '5':
       case '6':
-      case '7':
+      case '7': {
         const columnIndex = parseInt(e.key) - 1;
         if (selectedWasteCard) {
           moveCards(0, columnIndex, true); // Move from waste to tableau
@@ -197,7 +197,8 @@ export function KlondikeSolitaireComponent() {
           // Try to move the selected cards to the new column
           moveCards(selectedColumn, columnIndex);
         }
-        break;          
+        break;
+      }
       case 'escape':
         setSelectedColumn(null);
         setSelectedCards([]);
@@ -210,7 +211,7 @@ export function KlondikeSolitaireComponent() {
   };
 
   const renderCard = (card: Card, isSelected: boolean = false) => (
-    <div className={`w-10 h-14 rounded ${
+    <div data-testid={card.faceUp ? "card" : "card-back"} className={`w-10 h-14 rounded ${
       isSelected ? 'border-2 border-yellow-400' : 'border border-gray-300'
     } ${card.faceUp ? (
       ['♥', '♦'].includes(card.suit) ? 'text-red-500' : 'text-black'
@@ -221,7 +222,7 @@ export function KlondikeSolitaireComponent() {
   const visibleWasteCards = waste.slice(0, gameMode === '3-card' ? 3: 1).reverse();
 
   return (
-    <CardGame className="w-full max-w-4xl mx-auto mt-8 p-4" onKeyDown={handleKeyPress} tabIndex={0}>
+    <CardGame className="w-full max-w-4xl mx-auto mt-8 p-4" onKeyDown={handleKeyPress} tabIndex={0} data-testid="board">
       <CardContent>
         <div className="flex justify-between mb-4">
           <Button onClick={() => { initializeGame(); setGameMode('1-card'); }}>1-Card</Button>
@@ -229,20 +230,21 @@ export function KlondikeSolitaireComponent() {
           <Button onClick={initializeGame}>New Game</Button>
         </div>
         <div className="flex justify-between mb-4">
-          <div className="flex space-x-2">
+          <div className="flex space-x-2" data-testid="waste">
             <div className="w-10 h-14 rounded border border-dashed flex items-center justify-center cursor-pointer"
+                 data-testid="deck"
                  onClick={drawCards}>
               {deck.length > 0 ? deck.length : 'R'}
             </div>
             {visibleWasteCards.map((wasteCard, k) => (
-              <div className="w-10 h-14" key={k}>
+              <div className="w-10 h-14" key={k} data-testid="waste-card">
                 {renderCard(wasteCard, selectedWasteCard && (visibleWasteCards.length && wasteCard == visibleWasteCards.at(-1) || false))}
               </div>
             ))}
           </div>
           <div className="flex space-x-2">
             {foundation.map((pile, index) => (
-              <div key={index} className="w-10 h-14">
+              <div key={index} className="w-10 h-14" data-testid={`foundation-${index}`}>
                 {pile.length > 0 ? renderCard(pile[pile.length - 1]) : (
                   <div className="w-10 h-14 rounded border border-dashed flex items-center justify-center" />
                 )}
@@ -252,7 +254,7 @@ export function KlondikeSolitaireComponent() {
         </div>
         <div className="grid grid-cols-7 gap-2 relative min-h-80">
           {tableau.map((column, columnIndex) => (
-            <div key={columnIndex} className="space-y-1">
+            <div key={columnIndex} className="space-y-1" data-testid={`tableau-${columnIndex}`}>
               {column.map((card, cardIndex) => (
                 <div key={cardIndex}>
                   {renderCard(card, selectedColumn === columnIndex && selectedCards.includes(card))}
@@ -261,7 +263,7 @@ export function KlondikeSolitaireComponent() {
             </div>
           ))}
           {gameWon && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50">
+            <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50" data-testid="win-overlay">
               <div className="bg-white p-4 rounded-lg shadow-lg text-center">
                 <h2 className="text-2xl font-sans font-normal mb-2">Congratulations!</h2>
                 <p className="text-xl font-sans font-normal">You Won</p>
@@ -270,31 +272,6 @@ export function KlondikeSolitaireComponent() {
             </div>
           )}
         </div>
-        {false && (
-        <div className="mt-4">
-          <p>Waste cards</p>
-          {waste.map((wasteCard, wasteCardIndex) => (
-            <div key={wasteCardIndex}>
-            {renderCard(
-              wasteCard,
-              visibleWasteCards.map(
-                (card: Card) => `${card.rank}-${card.suit}`
-              ).includes(`${wasteCard.rank}-${wasteCard.suit}`)
-            )}
-            </div>
-          ))}
-        </div>
-        )}
-        {false && (
-        <div className="mt-4">
-          <p>Selected cards</p>
-          {selectedCards.map((selectedCard, selectedCardIndex) => (
-            <div key={selectedCardIndex}>
-            {renderCard(selectedCard, false)}
-            </div>
-          ))}
-        </div>
-        )}
         <div className="mt-4">
           <p>Controls:</p>
           <ul className="list-disc list-inside">

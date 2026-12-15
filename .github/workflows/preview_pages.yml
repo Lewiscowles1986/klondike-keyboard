@@ -1,0 +1,120 @@
+# Builds the static Vite site and deploys it to GitHub Pages.
+name: Deploy static site to Pages
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  pull-requests: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ensure main branch is checked out
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          clean: true
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          clean: false
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+      - name: Build with Vite
+        run: |-
+          rm -rf site
+          rm -rf dist
+          git checkout main
+          npm ci
+          npm run build
+          mv out dist || echo "Not using Next.js, skipping mv out dist"
+          mv dist site || echo "No dist folder, will work once vite merges"
+          git checkout -
+          npm ci
+          BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}"
+          # URL/filesystem-safe slug from the branch, e.g. feat/my-cool-change -> feat-my-cool-change
+          SLUG="$(printf '%s' "$BRANCH" \
+            | tr '[:upper:]' '[:lower:]' \
+            | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
+          VITE_BASE=/klondike-keyboard/pr-${SLUG}/ npm run build
+          cp -r dist site/pr-${SLUG}
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ./site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
+      # Sticky comment: one per pull request, edited on every deploy rather
+      # than appended, so the thread does not fill with stale links.
+      - name: Comment preview link on the pull request
+        if: >-
+          always() &&
+          github.event.action != 'closed' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          DEPLOY_OK: ${{ steps.deployment.outcome }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const marker = '<!-- preview-link -->';
+            const ok = process.env.DEPLOY_OK === 'success';
+            const sha = (process.env.SHA || '').slice(0, 7);
+            const branch =
+              process.env.GITHUB_HEAD_REF ||
+              (process.env.GITHUB_REF || "").replace(/^refs\/heads\//, "");
+            const slug = branch
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-+|-+$/g, "");
+            const body = [
+              marker,
+              '### Preview deployment',
+              '',
+              (ok
+                ? `✅ [Open preview](https://lewiscowles1986.github.io/klondike-keyboard/pr-${slug}/)`
+                : '❌ Preview deploy did not succeed - see the workflow run.'
+              ),
+              '',
+              `<sub>Commit \`${sha}\` · updated ${new Date().toISOString()}</sub>`,
+            ].join('\n');
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const { data: comments } = await github.rest.issues.listComments({
+              owner, repo, issue_number, per_page: 100
+            });
+            const existing = comments.find(
+              (c) => c.user?.type === 'Bot' && c.body?.includes(marker)
+            );
+            const payload = { owner, repo, body };
+            if (existing) {
+              await github.rest.issues.updateComment({ ...payload, comment_id: existing.id });
+              core.info(`updated preview comment ${existing.id}`);
+            } else {
+              const { data } = await github.rest.issues.createComment({ ...payload, issue_number });
+              core.info(`created preview comment ${data.id}`);
+            }
