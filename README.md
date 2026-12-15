@@ -107,8 +107,21 @@ Text uses the system font stack, with antialiasing enabled in `src/globals.css`.
 
 Very impressed
 
-## Deploy on Vercel
+## Deployment
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The site is published to GitHub Pages by two workflows:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `.github/workflows/deploy_pages.yml` - on push to `main`, builds production.
+- `.github/workflows/preview_pages.yml` - on pull request activity, publishes a
+  preview at `<site>/pr-<number>/` and posts the link as a sticky comment on the
+  pull request, editing the same comment on each deploy.
+
+GitHub Pages has a single publishing source, and every deploy replaces the whole
+site. That is why the preview workflow publishes production *and* the previews
+together: publishing only the preview would erase the live site. A push to `main`
+therefore deploys production alone, which drops previews until the next pull
+request event - self-correcting, with no state carried between runs.
+
+Only the five most recent open pull requests get a preview, to keep deploy time
+bounded. Fork pull requests are skipped, since they get a read-only token and
+cannot reach the Pages environment.
