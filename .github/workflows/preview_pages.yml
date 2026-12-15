@@ -41,8 +41,9 @@ jobs:
           rm -rf dist
           git checkout main
           npm ci
-          VITE_BASE=/klondike-keyboard/ npm run build
-          mv dist site
+          npm run build
+          mv out dist || echo "Not using Next.js, skipping mv out dist"
+          mv dist site || echo "No dist folder, will work once vite merges"
           git checkout -
           npm ci
           BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}"
@@ -74,13 +75,14 @@ jobs:
           always() &&
           github.event.action != 'closed' &&
           github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          DEPLOY_OK: ${{ steps.deployment.outcome }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         uses: actions/github-script@v9
         with:
           script: |
             const marker = '<!-- preview-link -->';
             const ok = process.env.DEPLOY_OK === 'success';
-            // page_url has no documented trailing slash, so normalise it
-            // rather than concatenating and risking ".../klondike-keyboardpr-1/".
             const sha = (process.env.SHA || '').slice(0, 7);
             const branch =
               process.env.GITHUB_HEAD_REF ||
@@ -89,29 +91,26 @@ jobs:
               .toLowerCase()
               .replace(/[^a-z0-9]+/g, "-")
               .replace(/^-+|-+$/g, "");
-
             const body = [
               marker,
               '### Preview deployment',
               '',
-              ok
-                ? `✅ [Open preview](https://lewiscowles1986.github.io/klondike-keyboard/pr-${slug}/)`,
-                : '❌ Preview deploy did not succeed - see the workflow run.',
+              (ok
+                ? `✅ [Open preview](https://lewiscowles1986.github.io/klondike-keyboard/pr-${slug}/)`
+                : '❌ Preview deploy did not succeed - see the workflow run.'
+              ),
               '',
               `<sub>Commit \`${sha}\` · updated ${new Date().toISOString()}</sub>`,
             ].join('\n');
-
             const { owner, repo } = context.repo;
             const issue_number = context.payload.pull_request.number;
-
             const { data: comments } = await github.rest.issues.listComments({
-              owner, repo, issue_number, per_page: 100,
+              owner, repo, issue_number, per_page: 100
             });
             const existing = comments.find(
               (c) => c.user?.type === 'Bot' && c.body?.includes(marker)
             );
             const payload = { owner, repo, body };
-
             if (existing) {
               await github.rest.issues.updateComment({ ...payload, comment_id: existing.id });
               core.info(`updated preview comment ${existing.id}`);
