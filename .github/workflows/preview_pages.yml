@@ -1,18 +1,9 @@
-# Publishes a preview build of each open pull request to GitHub Pages.
-#
-# Previews are served from <site>/pr-<number>/.
-#
-# Important interaction with deploy_pages.yml: GitHub Pages has a single
-# publishing source, so every deploy replaces the whole site. This workflow
-# therefore publishes production (from main) *and* the previews together -
-# publishing previews alone would erase the live site. A push to main deploys
-# production only, which drops previews until the next pull request event;
-# that is self-correcting and avoids any cross-run state.
-name: Deploy PR preview to Pages
+# Builds the static Vite site and deploys it to GitHub Pages.
+name: Deploy static site to Pages
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, closed]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,105 +12,54 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: "pages"
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    # Fork PRs get a read-only token and cannot reach the Pages environment.
-    if: github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          ref: main
-          fetch-depth: 0
-
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-
-      - name: Resolve Pages base path
+      - name: Setup Pages
         uses: actions/configure-pages@v6
-        id: pages
-
-      - name: Build production site
-        env:
-          BASE_PATH: ${{ steps.pages.outputs.base_path }}
-        run: |
-          set -euo pipefail
-          npm ci
-          VITE_BASE="$BASE_PATH/" npm run build
-          mkdir -p site
-          cp -R out/. site/
-
-      - name: Build pull request previews
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          BASE_PATH: ${{ steps.pages.outputs.base_path }}
-          # Bounds deploy time; previews are rebuilt on every deploy.
-          MAX_PREVIEWS: '5'
-        run: |
-          set -euo pipefail
-          built=0
-
-          gh pr list --repo "$REPO" --state open --limit "$MAX_PREVIEWS" \
-            --json number,headRefOid \
-            --jq '.[] | "\(.number) \(.headRefOid)"' > "$RUNNER_TEMP/prs.txt"
-
-          while read -r number sha; do
-            case "$number" in ''|*[!0-9]*) continue;; esac
-            [ -n "${sha:-}" ] || continue
-
-            work="$RUNNER_TEMP/pr-$number"
-            rm -rf "$work"
-            if ! git worktree add --detach "$work" "$sha" 2>/dev/null; then
-              echo "::warning::cannot check out $sha for PR #$number; skipping preview"
-              continue
-            fi
-
-            if ! ( cd "$work" && npm ci && VITE_BASE="$BASE_PATH/pr-$number/" npm run build ); then
-              echo "::warning::preview build failed for PR #$number; skipping preview"
-              git worktree remove --force "$work" 2>/dev/null || true
-              continue
-            fi
-
-            mkdir -p "site/pr-$number"
-            cp -R "$work/out/." "site/pr-$number/"
-            git worktree remove --force "$work" 2>/dev/null || true
-            built=$((built + 1))
-          done < "$RUNNER_TEMP/prs.txt"
-
-          echo "published $built preview(s)"
-          ls -1 site
-
-      - name: Summarise
-        env:
-          BASE_URL: ${{ steps.pages.outputs.base_url }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          echo "Preview: $BASE_URL/pr-$PR_NUMBER/" >> "$GITHUB_STEP_SUMMARY"
-
+      - name: Install dependencies
+        run: npm ci
+      - name: Build with Vite
+        run: |-
+          rm -rf site
+          rm -rf dist
+          git checkout main
+          VITE_BASE=/klondike-keyboard/ npm run build
+          mv dist site
+          git checkout -
+          BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}"
+          # URL/filesystem-safe slug from the branch, e.g. feat/my-cool-change -> feat-my-cool-change
+          SLUG="$(printf '%s' "$BRANCH" \
+            | tr '[:upper:]' '[:lower:]' \
+            | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
+          VITE_BASE=/klondike-keyboard/pr-${SLUG}/ npm run build
+          cp -r dist site/pr-${SLUG}
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:
           path: ./site
 
   deploy:
-    needs: build
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    needs: build
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
-
       # Sticky comment: one per pull request, edited on every deploy rather
       # than appended, so the thread does not fill with stale links.
       - name: Comment preview link on the pull request
@@ -128,27 +68,27 @@ jobs:
           github.event.action != 'closed' &&
           github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v9
-        env:
-          DEPLOY_OK: ${{ steps.deployment.outcome }}
-          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.event.pull_request.head.sha }}
         with:
           script: |
             const marker = '<!-- preview-link -->';
             const ok = process.env.DEPLOY_OK === 'success';
             // page_url has no documented trailing slash, so normalise it
             // rather than concatenating and risking ".../klondike-keyboardpr-1/".
-            const base = (process.env.PAGE_URL || '').replace(/\/+$/, '');
-            const url = `${base}/pr-${process.env.PR_NUMBER}/`;
             const sha = (process.env.SHA || '').slice(0, 7);
+            const branch =
+              process.env.GITHUB_HEAD_REF ||
+              (process.env.GITHUB_REF || "").replace(/^refs\/heads\//, "");
+            const slug = branch
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-+|-+$/g, "");
 
             const body = [
               marker,
               '### Preview deployment',
               '',
               ok
-                ? `✅ [Open preview](${url})`
+                ? `✅ [Open preview](https://lewiscowles1986.github.io/klondike-keyboard/pr-${slug}/)`,
                 : '❌ Preview deploy did not succeed - see the workflow run.',
               '',
               `<sub>Commit \`${sha}\` · updated ${new Date().toISOString()}</sub>`,
