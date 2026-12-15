@@ -35,16 +35,16 @@ jobs:
           cache: npm
       - name: Setup Pages
         uses: actions/configure-pages@v6
-      - name: Install dependencies
-        run: npm ci
       - name: Build with Vite
         run: |-
           rm -rf site
           rm -rf dist
           git checkout main
+          npm ci
           VITE_BASE=/klondike-keyboard/ npm run build
           mv dist site
           git checkout -
+          npm ci
           BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}"
           # URL/filesystem-safe slug from the branch, e.g. feat/my-cool-change -> feat-my-cool-change
           SLUG="$(printf '%s' "$BRANCH" \
