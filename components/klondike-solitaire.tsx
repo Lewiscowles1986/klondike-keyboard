@@ -1,11 +1,15 @@
 'use client'
 
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { CardGame, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 
 import { SUITS, RANKS, createDeck, seededRandom, Card } from '../lib/cards';
 import { getRandomInt, getQueryParam } from '@/lib/utils';
+import { createEmitter } from '@/lib/input/emitter';
+import type { GameEvent, GameEventHandlers } from '@/lib/input/game-events';
+import { useGameEvents } from '@/lib/input/use-game-events';
+import { useKeyboardInput } from '@/lib/input/use-keyboard-input';
 
 const seed = getRandomInt(0, Number.MAX_SAFE_INTEGER)
 const rng = seededRandom(seed);
@@ -156,59 +160,60 @@ export function KlondikeSolitaireComponent() {
     return false;
   };
 
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    const keyPressed = e.key.toLowerCase();
-    if (gameWon && keyPressed != 'n') return;
-    
-    switch (keyPressed) {
-      case 'd':
-        drawCards();
-        break;
-      case 'f':
-        tryMoveToFoundation();
-        break;
-      case 'w':
-        setSelectedWasteCard(true);
-        setSelectedColumn(null);
-        setSelectedCards([]);
-        break;
-      case '1':
-      case '2':
-      case '3':
-      case '4':
-      case '5':
-      case '6':
-      case '7': {
-        const columnIndex = parseInt(e.key) - 1;
-        if (selectedWasteCard) {
-          moveCards(0, columnIndex, true); // Move from waste to tableau
-        } else if (selectedColumn === null) {
-          // No column selected yet, select the column
-          setSelectedColumn(columnIndex);
-          setSelectedCards(tableau[columnIndex].filter(card => card.faceUp));
-        } else if (selectedColumn === columnIndex) {
-          // If the same column is selected again, allow partial selection by reducing selectedCards
-          const viableCardsToSelect = tableau[columnIndex].filter(card => card.faceUp);
-          const allSelected = viableCardsToSelect.length == selectedCards.length;
-          const noneSelected = selectedCards.length == 0;
-          const cardsUpToSelected = (noneSelected ? viableCardsToSelect : ((!allSelected ? [viableCardsToSelect[viableCardsToSelect.findIndex((card) => card == selectedCards[0]) - 1], ...selectedCards] : [viableCardsToSelect.at(-1)]).filter((val) => val) ?? []))
-          setSelectedCards(cardsUpToSelected as Card[]);
-        } else {
-          // Try to move the selected cards to the new column
-          moveCards(selectedColumn, columnIndex);
-        }
-        break;
-      }
-      case 'escape':
-        setSelectedColumn(null);
-        setSelectedCards([]);
-        setSelectedWasteCard(false);
-        break;
-      case 'n':
-        initializeGame();
-        break;
+  const deselectAll = () => {
+    setSelectedColumn(null);
+    setSelectedCards([]);
+    setSelectedWasteCard(false);
+  };
+
+  // Once the game is won, only New Game does anything, so the win screen
+  // cannot be dismissed by accident while still visible.
+  const whenPlaying = <E extends GameEvent>(handler: (event: E) => void) => (event: E) => {
+    if (!gameWon) handler(event);
+  };
+
+  const selectColumn = (columnIndex: number) => {
+    if (selectedWasteCard) {
+      moveCards(0, columnIndex, true); // Move from waste to tableau
+    } else if (selectedColumn === null) {
+      // No column selected yet, select the column
+      setSelectedColumn(columnIndex);
+      setSelectedCards(tableau[columnIndex].filter(card => card.faceUp));
+    } else if (selectedColumn === columnIndex) {
+      // If the same column is selected again, allow partial selection by reducing selectedCards
+      const viableCardsToSelect = tableau[columnIndex].filter(card => card.faceUp);
+      const allSelected = viableCardsToSelect.length == selectedCards.length;
+      const noneSelected = selectedCards.length == 0;
+      const cardsUpToSelected = (noneSelected ? viableCardsToSelect : ((!allSelected ? [viableCardsToSelect[viableCardsToSelect.findIndex((card) => card == selectedCards[0]) - 1], ...selectedCards] : [viableCardsToSelect.at(-1)]).filter((val) => val) ?? []))
+      setSelectedCards(cardsUpToSelected as Card[]);
+    } else {
+      // Try to move the selected cards to the new column
+      moveCards(selectedColumn, columnIndex);
     }
   };
+
+  // Stable across renders: the keyboard listener subscribes once, while
+  // handlers are looked up fresh through useGameEvents.
+  const [eventEmitter] = useState(() => createEmitter<GameEvent>());
+  const boardRef = useRef<HTMLDivElement>(null);
+
+  useKeyboardInput(eventEmitter, boardRef);
+
+  const gameEventHandlers: GameEventHandlers = {
+    draw: whenPlaying(drawCards),
+    foundation: whenPlaying(tryMoveToFoundation),
+    'select-waste': whenPlaying(() => {
+      setSelectedWasteCard(true);
+      setSelectedColumn(null);
+      setSelectedCards([]);
+    }),
+    'select-column': whenPlaying(({ column }) => selectColumn(column)),
+    cancel: whenPlaying(deselectAll),
+    // New game stays available after a win, which is how the win screen is dismissed.
+    'new-game': () => initializeGame(),
+  };
+
+  useGameEvents(eventEmitter, gameEventHandlers);
 
   const renderCard = (card: Card, isSelected: boolean = false) => (
     <div data-testid={card.faceUp ? "card" : "card-back"} className={`w-10 h-14 rounded ${
@@ -222,7 +227,13 @@ export function KlondikeSolitaireComponent() {
   const visibleWasteCards = waste.slice(0, gameMode === '3-card' ? 3: 1).reverse();
 
   return (
-    <CardGame className="w-full max-w-4xl mx-auto mt-8 p-4" onKeyDown={handleKeyPress} tabIndex={0} data-testid="board">
+    <CardGame
+      ref={boardRef}
+      className="w-full max-w-4xl mx-auto mt-8 p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      tabIndex={0}
+      aria-label="Klondike solitaire board"
+      data-testid="board"
+    >
       <CardContent>
         <div className="flex justify-between mb-4">
           <Button onClick={() => { initializeGame(); setGameMode('1-card'); }}>1-Card</Button>

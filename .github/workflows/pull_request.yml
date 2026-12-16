@@ -89,6 +89,9 @@ jobs:
       - name: Restore dependencies
         run: npm ci
       - name: Install Playwright browser
+        # Installs both Chrome for Testing and the headless shell. The suite
+        # runs the full build (see the `channel` note in playwright.config.ts),
+        # because the shell cannot move focus between tabs.
         run: npx playwright install --with-deps chromium
       - name: Run end-to-end tests
         run: npm run test:e2e
