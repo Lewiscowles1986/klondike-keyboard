@@ -8,9 +8,13 @@ import { test, expect, type Page } from '@playwright/test';
  *  - keyboard play keeps working after pointer interaction, because the
  *    listener lives on `window` rather than depending on element focus.
  *
- * Held-key and hidden-tab cases are driven with synthetic events, since a
- * headless browser cannot truly background a tab. Everything else uses real
- * key presses and real clicks.
+ * Where the browser allows it, a genuine second tab is opened and focus is
+ * moved between the two with CDP, so the `blur`/`focus` path is exercised for
+ * real. Playwright forces focus onto every page by default, so focus emulation
+ * is switched off first; without that, `document.hasFocus()` is always true and
+ * a tab-switch test would be vacuous. `visibilityState` cannot be driven this
+ * way - Chrome keeps every tab `visible` under automation - so the hidden-tab
+ * rules are covered with synthetic `visibilitychange` events instead.
  */
 
 const TOTAL_CARDS = 52;
@@ -57,6 +61,33 @@ async function leaveTab(page: Page) {
 async function returnToTab(page: Page) {
   await setVisibility(page, 'visible');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+}
+
+/**
+ * Opens a second tab and returns a switch that moves real window focus to and
+ * from `page`. Both tabs must exist before focus emulation is disabled, or
+ * Playwright re-asserts focus on whichever page was created last.
+ */
+async function realTabSwitcher(page: Page) {
+  const other = await page.context().newPage();
+  await other.goto('about:blank');
+
+  const game = await page.context().newCDPSession(page);
+  const otherCdp = await page.context().newCDPSession(other);
+  await game.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  await otherCdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+
+  return {
+    switchAway: async () => {
+      await otherCdp.send('Page.bringToFront');
+      await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false);
+    },
+    switchBack: async () => {
+      await game.send('Page.bringToFront');
+      await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
+    },
+    close: () => other.close(),
+  };
 }
 
 
@@ -124,6 +155,29 @@ test.describe('key spam protection', () => {
     await pressKey(page, 'd');
 
     await expect(deck(page)).toHaveText(String(STARTING_DECK - 3));
+  });
+});
+
+test.describe('real tab switching', () => {
+  test('keys work after switching to a real second tab and coming back', async ({ page }) => {
+    await openGame(page);
+
+    // Park DOM focus off the board first. Chrome under automation moves only
+    // window focus on a tab switch, never DOM focus, so leaving the board
+    // focused would let this pass even if keys depended on element focus.
+    await page.mouse.click(5, 400);
+    await expect(board(page)).not.toBeFocused();
+
+    const tabs = await realTabSwitcher(page);
+    try {
+      await tabs.switchAway();
+      await tabs.switchBack();
+    } finally {
+      await tabs.close();
+    }
+
+    await pressKey(page, 'd');
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
   });
 });
 
