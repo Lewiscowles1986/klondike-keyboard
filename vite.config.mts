@@ -43,6 +43,8 @@ function socialImageUrl(): Plugin {
 const STATIC_PRECACHE = [
   '',
   'site.webmanifest',
+  // The same document under its conventional name, for tools that probe it.
+  'manifest.json',
   'favicon.ico',
   'favicon-32.png',
   'apple-touch-icon.png',
@@ -51,6 +53,43 @@ const STATIC_PRECACHE = [
   'icon-maskable-192.png',
   'icon-maskable-512.png',
 ];
+
+/** The manifest the page links, and the conventional name other sites probe. */
+const MANIFEST = 'site.webmanifest';
+const MANIFEST_ALIAS = 'manifest.json';
+
+/**
+ * Serves the manifest at `/manifest.json` as well as `/site.webmanifest`.
+ *
+ * `site.webmanifest` is the W3C extension and what the page links, but tools and
+ * third-party sites that look for a site's manifest still expect the older
+ * `/manifest.json` filename. Both URLs are produced from this one file, so the
+ * copies cannot drift apart. Both sit at the site root, which also keeps the
+ * manifest's relative icon paths resolving identically either way.
+ */
+function manifestAlias(): Plugin {
+  const source = () => readFileSync(resolve(import.meta.dirname, 'public', MANIFEST), 'utf8');
+  const servedAt = `${base}${MANIFEST_ALIAS}`;
+
+  return {
+    name: 'manifest-alias',
+
+    // The dev server serves `public/` directly, so the alias needs its own
+    // route there; without it `/manifest.json` would 404 locally but work in
+    // production, which is the worst way for the two to differ.
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url?.split('?')[0] !== servedAt) return next();
+        res.setHeader('Content-Type', 'application/manifest+json');
+        res.end(source());
+      });
+    },
+
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: MANIFEST_ALIAS, source: source() });
+    },
+  };
+}
 
 /**
  * Emits `sw.js` with the real build outputs precached.
@@ -94,7 +133,7 @@ export default defineConfig({
   // URL and font @font-face must be rebased onto that subpath.
   // Override with VITE_BASE when deploying a fork under a different repo name.
   base,
-  plugins: [react(), socialImageUrl(), serviceWorker()],
+  plugins: [react(), manifestAlias(), socialImageUrl(), serviceWorker()],
   resolve: {
     alias: {
       '@': import.meta.dirname,

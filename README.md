@@ -207,10 +207,26 @@ foundation section replaces them.
 The site is a PWA. It installs to a home screen and, after one visit, plays with no
 network at all.
 
+**Firefox on desktop cannot install it, and no change here would fix that.** Firefox
+does not implement manifest-driven installation: it has no `beforeinstallprompt`,
+`navigator.install`, or `<install>` element, so it never offers an install prompt for
+any site. Installing from Firefox is only possible on Android (where it adds a
+browser-badged home-screen shortcut rather than a standalone app). Chrome, Edge,
+Safari 17+ and Firefox for Android all install the site as-is. Because installability
+is browser behaviour rather than something the page can opt into, no in-page button
+can trigger it under desktop Firefox either; the honest option there is *Create
+Shortcut* or a different browser.
+
 - `public/site.webmanifest` declares the name, theme, standalone display, and the icon
   set. Icons come from `public/icon-*.png`; the `maskable` pair is padded so Android's
   shape mask cannot crop the artwork. The manifest deliberately omits `id`, so the
-  production site and each PR preview are separate installable apps.
+  production site and each PR preview are separate installable apps. Every `sizes`
+  value must match the file's real pixel dimensions: Firefox reads the actual image
+  and discards an icon whose declared and real sizes disagree.
+- The same manifest is also published at `manifest.json`, because tools and
+  third-party sites that look up a site's manifest still expect that older filename.
+  Both URLs are generated from `public/site.webmanifest` in `vite.config.mts`, so the
+  copies cannot drift; only the linked `.webmanifest` is referenced by the page.
 - `sw/sw-template.js` is the service worker. The build substitutes the real precache
   list (hashed bundle, stylesheet, shell, manifest, icons) and a hash of it, which
   becomes the cache name and retires old caches on activate.

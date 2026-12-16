@@ -49,7 +49,33 @@ test.describe('installable app', () => {
     expect(purposes).toContain('maskable');
   });
 
-  test('every declared icon actually exists', async ({ page, request }) => {
+  test('also serves the manifest at the conventional /manifest.json', async ({ page }) => {
+    await page.goto('/');
+    const href = await page.getAttribute('link[rel="manifest"]', 'href');
+
+    // Tools and third-party sites that look for a manifest still probe the
+    // older `/manifest.json` name, so it is published alongside the linked one.
+    const alias = new URL('manifest.json', new URL(href!, page.url()));
+    const linked = new URL(href!, page.url());
+
+    const aliasResponse = await page.request.get(alias.toString());
+    expect(aliasResponse.status(), 'manifest.json should be served').toBe(200);
+    // `.json` is served as `application/json` by any static host, which the spec
+    // allows: a manifest is just a JSON document. Only GitHub Pages' extension
+    // mapping decides this, so pinning `manifest+json` here would assert
+    // something the deployment cannot control.
+    expect(aliasResponse.headers()['content-type']).toMatch(/application\/(manifest\+)?json/);
+
+    // Both URLs must serve the same document. They are emitted from one source
+    // file so they cannot drift, and this pins that.
+    expect(await aliasResponse.json()).toEqual(await (await page.request.get(linked.toString())).json());
+
+    // Icon paths are relative to the manifest, so the alias only works from the
+    // site root - the same directory the linked manifest sits in.
+    expect(new URL(alias).pathname).toBe(new URL(linked).pathname.replace(/[^/]+$/, 'manifest.json'));
+  });
+
+  test('every declared icon actually exists at the size it claims', async ({ page, request }) => {
     await page.goto('/');
     const href = await page.getAttribute('link[rel="manifest"]', 'href');
     const manifest = await (await page.request.get(href!)).json();
@@ -60,6 +86,16 @@ test.describe('installable app', () => {
       const response = await request.get(url.toString());
       expect(response.status(), `${icon.src} should be served`).toBe(200);
       expect(response.headers()['content-type']).toContain('image/');
+
+      // The bytes must match the declared `sizes`, not merely exist. A file
+      // saved at the wrong resolution still loads, so serving these unchecked
+      // let a 768px "512x512" icon ship: Firefox reads the real dimensions and
+      // rejects the icon, leaving the app with no installable artwork.
+      const actual = await page.evaluate(async (src) => {
+        const bitmap = await createImageBitmap(await (await fetch(src)).blob());
+        return `${bitmap.width}x${bitmap.height}`;
+      }, url.toString());
+      expect(actual, `${icon.src} declares ${icon.sizes}`).toBe(icon.sizes);
     }
   });
 
@@ -136,6 +172,7 @@ test.describe('offline play', () => {
     expect(paths.some((path) => path.endsWith('icon-192.png'))).toBe(true);
     expect(paths.some((path) => path.endsWith('icon-maskable-512.png'))).toBe(true);
     expect(paths.some((path) => path.endsWith('site.webmanifest'))).toBe(true);
+    expect(paths.some((path) => path.endsWith('manifest.json'))).toBe(true);
 
     // The social preview is for crawlers, never needed to play, so it must not
     // cost every player bandwidth.
