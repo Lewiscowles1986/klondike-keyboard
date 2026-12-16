@@ -71,6 +71,12 @@ async function returnToTab(page: Page) {
  *
  * Requires CDP, so it only runs on Chromium; callers must gate on
  * `skipWithoutCdp` first.
+ *
+ * Returns `null` when the browser cannot move focus between tabs at all. The
+ * headless *shell* that Playwright uses by default reports `document.hasFocus()`
+ * as a constant `true` and never fires blur/focus on a driven tab switch, no
+ * matter how long you wait. Detecting that up front turns a 5s poll timeout
+ * with retries into one clean skip.
  */
 async function realTabSwitcher(page: Page) {
   const other = await page.context().newPage();
@@ -81,14 +87,26 @@ async function realTabSwitcher(page: Page) {
   await game.send('Emulation.setFocusEmulationEnabled', { enabled: false });
   await otherCdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
 
+  const focused = () => page.evaluate(() => document.hasFocus());
+
+  // Try a real switch away and see whether focus follows. The headless shell
+  // reports `hasFocus()` as a constant true, so this never resolves there.
+  await otherCdp.send('Page.bringToFront');
+  try {
+    await expect.poll(focused, { timeout: 1500 }).toBe(false);
+  } catch {
+    await other.close();
+    return null;
+  }
+
   return {
     switchAway: async () => {
       await otherCdp.send('Page.bringToFront');
-      await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false);
+      await expect.poll(focused, { timeout: 2000 }).toBe(false);
     },
     switchBack: async () => {
       await game.send('Page.bringToFront');
-      await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
+      await expect.poll(focused, { timeout: 2000 }).toBe(true);
     },
     close: () => other.close(),
   };
@@ -201,6 +219,15 @@ test.describe('real tab switching', () => {
     await expect(board(page)).not.toBeFocused();
 
     const tabs = await realTabSwitcher(page);
+    if (!tabs) {
+      test.skip(
+        true,
+        'This browser cannot move focus between tabs under automation ' +
+          '(the headless shell reports document.hasFocus() as a constant true).'
+      );
+      return;
+    }
+
     try {
       await tabs.switchAway();
       await tabs.switchBack();

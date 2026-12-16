@@ -26,8 +26,12 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
-        // Locally we reuse the installed Chrome; CI installs Playwright's build.
-        ...(process.env.CI ? {} : { channel: 'chrome' }),
+        // Locally we reuse the installed Chrome. In CI, `channel` selects the
+        // full "Chromium for Testing" build rather than the headless shell:
+        // the shell does not move window focus between tabs at all, which the
+        // real-tab-switch test depends on. CI installs it with
+        // `playwright install chromium`, so no extra download is needed.
+        channel: process.env.CI ? 'chromium' : 'chrome',
       },
     },
   ],
