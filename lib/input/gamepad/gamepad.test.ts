@@ -6,6 +6,7 @@ import {
   focusRingIndex,
   GAMEPAD_BINDINGS_STORAGE_KEY,
   hasStoredBindings,
+  parseHardwareIds,
   profileForPadId,
   resolveBindings,
   GAMEPAD_ACTIONS,
@@ -279,6 +280,58 @@ describe('pad profiles', () => {
     expect(profileForPadId('Nintendo Switch Pro Controller')).toBeNull();
     expect(profileForPadId('')).toBeNull();
     expect(profileForPadId(null)).toBeNull();
+  });
+
+  describe('the Pi-Hut SNES pad', () => {
+    // Reported with a generic device name and the USB ids appended.
+    const REPORTED = 'usb gamepad            (Vendor: 0810 Product: e501)';
+
+    it('matches the id as reported, with its irregular spacing', () => {
+      expect(profileForPadId(REPORTED)?.label).toBe('Pi-Hut SNES controller');
+    });
+
+    it('still matches when only the name is reported', () => {
+      // Some environments do not expose the ids. The name is all there is, so
+      // the profile falls back to it rather than leaving the pad unbound.
+      expect(profileForPadId('USB Gamepad')?.label).toBe('Pi-Hut SNES controller');
+      expect(profileForPadId('usb gamepad            ')?.label).toBe('Pi-Hut SNES controller');
+    });
+
+    it('trusts ids over the name when they disagree', () => {
+      // A different device that also calls itself "USB Gamepad" must not be
+      // given an SNES layout just because the name collides.
+      expect(profileForPadId('usb gamepad (Vendor: 1234 Product: abcd)')).toBeNull();
+      expect(profileForPadId('USB Gamepad (Vendor: 0810 Product: 1234)')).toBeNull();
+    });
+
+    it('ships the SNES layout, which needs no shoulders because the cursor is one ring', () => {
+      expect(profileForPadId(REPORTED)?.bindings).toEqual({
+        'button:1': { kind: 'game-event', event: { type: 'cancel' } },
+        'button:2': { kind: 'activate' },
+        'button:3': { kind: 'game-event', event: { type: 'draw' } },
+        'button:4': { kind: 'step-focus', delta: -1 },
+        'button:5': { kind: 'step-focus', delta: 1 },
+        'button:9': { kind: 'game-event', event: { type: 'new-game' } },
+      });
+    });
+
+    it('is recognised from a connected pad just like the Xbox one', () => {
+      const resolved = resolveBindings({}, false, [REPORTED]);
+      expect(resolved.profile?.label).toBe('Pi-Hut SNES controller');
+      expect(Object.keys(resolved.bindings)).toHaveLength(6);
+    });
+  });
+
+  it('reads the hardware ids Chromium appends', () => {
+    expect(parseHardwareIds('usb gamepad (Vendor: 0810 Product: e501)')).toEqual({
+      vendor: '0810',
+      product: 'e501',
+    });
+    expect(parseHardwareIds('Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'))
+      .toEqual({ vendor: '045e', product: '0b13' });
+    // No ids reported at all.
+    expect(parseHardwareIds('USB Gamepad')).toBeNull();
+    expect(parseHardwareIds('')).toBeNull();
   });
 
   it('ships the verified Xbox layout', () => {

@@ -217,11 +217,51 @@ export const GAMEPAD_BINDINGS_STORAGE_KEY = 'klondike-keyboard:gamepad-bindings'
  * binding - wins permanently.
  */
 export type GamepadProfile = {
-  /** Lower-case device name used to recognise the pad. */
-  match: string;
   label: string;
   bindings: GamepadBindings;
+  /** Lower-case device name; used only for profiles without hardware ids. */
+  match?: string;
+  /**
+   * USB vendor and product, as reported by Chromium. When present these are
+   * the only thing consulted, because some pads report a generic name:
+   * `USB Gamepad` is used by many unrelated devices.
+   */
+  vendor?: string;
+  product?: string;
 };
+
+export type PadHardwareIds = { vendor: string; product: string };
+
+/**
+ * Reads the vendor/product ids Chromium appends to a pad id, e.g.
+ * `usb gamepad (Vendor: 0810 Product: e501)`. Returns `null` for browsers that
+ * report only a name.
+ */
+export function parseHardwareIds(id: string): PadHardwareIds | null {
+  const match = /vendor:\s*([0-9a-f]{1,4})\s+product:\s*([0-9a-f]{1,4})/i.exec(id);
+  if (!match) return null;
+  return { vendor: match[1].toLowerCase(), product: match[2].toLowerCase() };
+}
+
+function profileMatches(profile: GamepadProfile, id: string): boolean {
+  const ids = parseHardwareIds(id);
+
+  if (ids) {
+    // Hardware ids are present, so they decide. Falling back to the name here
+    // would let a different vendor's `USB Gamepad` claim this layout, and the
+    // ids are precisely the information that says it is not the same device.
+    if (profile.vendor && profile.product) {
+      return ids.vendor === profile.vendor && ids.product === profile.product;
+    }
+    return profile.match ? normalisePadId(id).startsWith(profile.match) : false;
+  }
+
+  // No hardware ids: some browsers and platforms report the device name only,
+  // so the name is all there is to go on. That is a best guess, not proof -
+  // `USB Gamepad` in particular is shared by many unrelated devices - so such
+  // profiles say so in their label and the panel stays available to fix it.
+  return profile.match ? normalisePadId(id).startsWith(profile.match) : false;
+}
 
 /**
  * Normalises a pad id for comparison.
@@ -244,6 +284,23 @@ export function normalisePadId(id: string): string {
  * The Xbox layout verified on a real controller: A acts, B deselects, X draws,
  * LB/RB step within a section, LT/RT jump sections, and Back deals a new game.
  */
+/**
+ * Pi-Hut SNES pad: the d-pad acts as step-focus on buttons 4/5, A (button 2)
+ * acts, X (button 3) draws, B (button 1) deselects, and Select (button 9)
+ * deals a new game.
+ *
+ * It has no shoulder buttons, which is fine: the cursor is a single ring, so
+ * stepping alone reaches the waste and the foundations.
+ */
+const SNES_USB_BINDINGS: GamepadBindings = {
+  'button:1': { kind: 'game-event', event: { type: 'cancel' } },
+  'button:2': { kind: 'activate' },
+  'button:3': { kind: 'game-event', event: { type: 'draw' } },
+  'button:4': { kind: 'step-focus', delta: -1 },
+  'button:5': { kind: 'step-focus', delta: 1 },
+  'button:9': { kind: 'game-event', event: { type: 'new-game' } },
+};
+
 const XBOX_BINDINGS: GamepadBindings = {
   'button:0': { kind: 'activate' },
   'button:1': { kind: 'game-event', event: { type: 'cancel' } },
@@ -256,16 +313,24 @@ const XBOX_BINDINGS: GamepadBindings = {
 };
 
 export const GAMEPAD_PROFILES: readonly GamepadProfile[] = [
+  // Hardware ids first: they are unambiguous, so they are checked before any
+  // name-based guess can claim the pad.
+  {
+    vendor: '0810',
+    product: 'e501',
+    // Fallback for environments that report only a name. Generic on purpose:
+    // it is the best available evidence there, and a wrong guess is fixable.
+    match: 'usb gamepad',
+    label: 'Pi-Hut SNES controller',
+    bindings: SNES_USB_BINDINGS,
+  },
   { match: 'xbox wireless controller', label: 'Xbox Wireless Controller', bindings: XBOX_BINDINGS },
 ];
 
 /** The profile for a pad, if its model is one we ship defaults for. */
 export function profileForPadId(id: string | null | undefined): GamepadProfile | null {
   if (!id) return null;
-  const normalised = normalisePadId(id);
-  return (
-    GAMEPAD_PROFILES.find((profile) => normalised.startsWith(profile.match)) ?? null
-  );
+  return GAMEPAD_PROFILES.find((profile) => profileMatches(profile, id)) ?? null;
 }
 
 /**

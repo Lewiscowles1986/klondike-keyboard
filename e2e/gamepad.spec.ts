@@ -771,6 +771,75 @@ test.describe('shipped pad profiles', () => {
     await expect(deck(page)).toHaveText(String(STARTING_DECK));
   });
 
+  test.describe('the Pi-Hut SNES pad', () => {
+    const SNES = 'usb gamepad            (Vendor: 0810 Product: e501)';
+
+    test('is playable without configuring anything', async ({ page }) => {
+      await openWithDefaultPad(page, SNES, '/?resumeSeed=17');
+
+      await expect(page.getByTestId('gamepad-profile')).toContainText('Pi-Hut SNES controller');
+      await expect(page.getByTestId('gamepad-binding-activate')).toHaveText('Button 2');
+      await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Button 3');
+
+      // X draws.
+      await press(page, 3);
+      await release(page, 3);
+      await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+
+      // A picks up column 1, the d-pad steps to column 2, A moves it there.
+      await press(page, 2);
+      await release(page, 2);
+      await press(page, 5);
+      await release(page, 5);
+      await press(page, 2);
+      await release(page, 2);
+      await expect(page.getByTestId('tableau-1').getByTestId('card').last()).toHaveText('6♦');
+    });
+
+    test('reaches the waste and foundations with the d-pad alone', async ({ page }) => {
+      // The controller has no shoulder buttons. Because the cursor is a single
+      // ring, stepping is enough to reach every pile in the game.
+      await openWithDefaultPad(page, SNES);
+
+      // A cold pad starts on column 1, whichever direction is pressed.
+      await press(page, 4);
+      await release(page, 4);
+      await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+
+      // One step back reaches the waste, and the next the last foundation pile.
+      await press(page, 4);
+      await release(page, 4);
+      await expect(page.getByTestId('waste')).toHaveClass(/ring-sky-500/);
+
+      await press(page, 4);
+      await release(page, 4);
+      await expect(page.getByTestId('foundation-3')).toHaveClass(/ring-sky-500/);
+
+      // Forward from the last pile goes waste, column 1, column 2...
+      await press(page, 5);
+      await release(page, 5);
+      await expect(page.getByTestId('waste')).toHaveClass(/ring-sky-500/);
+
+      await press(page, 5);
+      await release(page, 5);
+      await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+    });
+
+    test('matches on the name when the platform does not report ids', async ({ page }) => {
+      await openWithDefaultPad(page, 'USB Gamepad');
+
+      await expect(page.getByTestId('gamepad-profile')).toContainText('Pi-Hut SNES controller');
+      await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Button 3');
+    });
+
+    test("does not claim another vendor's USB Gamepad", async ({ page }) => {
+      await openWithDefaultPad(page, 'usb gamepad (Vendor: 1234 Product: abcd)');
+
+      await expect(page.getByTestId('gamepad-profile')).toHaveCount(0);
+      await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Unbound');
+    });
+  });
+
   test('matches the Xbox pad when Chrome appends its hardware ids', async ({ page }) => {
     await openWithDefaultPad(
       page,

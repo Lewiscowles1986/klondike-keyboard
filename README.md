@@ -95,11 +95,24 @@ from a foundation is not a supported move.
 
 #### Shipped defaults
 
-The profile is keyed on the pad's reported name, ignoring the hardware ids Chrome appends,
-so `Xbox Wireless Controller (STANDARD GAMEPAD)` and
-`Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)` are the same pad.
-Matching happens per connected pad, so plugging in an Xbox pad applies the Xbox layout and
-any other controller stays unbound.
+Two pads are recognised out of the box:
+
+| Pad | How it is recognised | Layout |
+| --- | --- | --- |
+| Xbox Wireless Controller | device name | A act, B deselect, X draw, LB/RB step, LT/RT jump sections, Back new game |
+| Pi-Hut SNES controller (`USB Gamepad`) | USB ids `0810:e501`, or the name as a fallback | A act, B deselect, X draw, d-pad step, Select new game |
+
+Matching prefers the USB vendor/product ids Chromium appends, because some pads report a
+generic name - `USB Gamepad` is used by many unrelated devices. The Xbox pad is matched on
+its name, ignoring those ids, so it works whether or not Chrome appends them.
+
+Ids win whenever they are present: if a pad reports ids that match no profile, it is left
+unbound even if its name looks familiar. When a platform reports no ids at all, the name is
+the only evidence available, so the SNES profile falls back to it. That is a best guess,
+which is why the panel always stays available to correct it.
+
+Matching happens per connected pad, so plugging in a known pad applies its layout and any
+other controller stays unbound.
 
 Shipped defaults are only ever a starting point:
 
@@ -134,6 +147,20 @@ That is A to act, B to deselect, X to draw, LB/RB to step, LT/RT to jump section
 Back for a new game - the same layout the Xbox profile applies automatically. To use it on
 another pad, or to restore it after customising, paste it into **Show mapping** and press
 **Load mapping**.
+
+The SNES pad needs no shoulder buttons at all, since the cursor is a single ring: its
+d-pad steps through the waste, the columns and the foundations in one loop.
+
+```json
+{
+  "button:1": { "kind": "game-event", "event": { "type": "cancel" } },
+  "button:2": { "kind": "activate" },
+  "button:3": { "kind": "game-event", "event": { "type": "draw" } },
+  "button:4": { "kind": "step-focus", "delta": -1 },
+  "button:5": { "kind": "step-focus", "delta": 1 },
+  "button:9": { "kind": "game-event", "event": { "type": "new-game" } }
+}
+```
 
 Layouts saved by the earlier per-verb design are migrated on load rather than discarded:
 `foundation`, `select-waste` and `confirm` become `activate`, and column stepping becomes
