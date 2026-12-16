@@ -13,7 +13,41 @@ A Keyboard-controlled Klondike game, built with AI
 - `<Shift>-<1>-<4>` Select the top card of the ♠ ♥ ♦ ♣ foundation pile, then `<1>-<7>` to place it on a tableau column
 - `<Esc>` De-select
 
+Clicking works too, and maps onto the same actions rather than a separate set of rules:
+
+- the deck draws;
+- the top waste card is picked up (deeper cards are not playable);
+- a face-up tableau card is picked up together with everything beneath it, which makes
+  partial-run moves one click instead of a repeated key;
+- a face-down card, or the empty space in a column, targets that column - so clicking
+  there drops whatever is in hand;
+- a foundation pile is picked up from its top card;
+- empty felt deselects.
+
+There is no drag and drop: click to pick up, click again to place.
+
 The board takes keyboard focus as soon as the page loads, so there is nothing to click first. Keys are ignored while the tab is inactive, and a key held down when the tab loses focus is released automatically rather than staying stuck. Holding a key does not auto-repeat: each physical press produces exactly one action.
+
+### Gamepad
+
+A connected controller can drive the game, but **nothing is bound by default**. Layouts
+differ between pads (and between people), so the board shows a remap panel: press
+**Bind** next to an action, then press the button or push the stick on the controller.
+Press `<Esc>` to cancel. Bindings are saved in `localStorage` and survive a reload.
+**Show mapping** prints the saved JSON, which can be copied, shared, or pasted back and
+loaded to reproduce a layout exactly.
+
+Two actions exist only for a pad, because it has no digit keys:
+
+- **Focus: next/previous column** and **Focus: next/previous foundation pile** move a
+  blue focus ring across the piles. Unlike the other actions these repeat while held, so
+  you can hold a direction to travel.
+- **Confirm focused pile** acts on whatever the ring is on, emitting the same
+  `select-column` / `select-foundation` event that `<1>`-`<7>` and `<Shift>+<1>`-`<4>` do.
+
+Confirming before moving starts at the first column. Everything else binds directly to a
+game event, so a pad button behaves exactly like its key. Actions fire once per press
+even when held; only focus movement repeats.
 
 <!-- - `<>` Function -->
 
@@ -51,7 +85,13 @@ game rules:
   plain handler functions, so the game never reads a `KeyboardEvent` and could be driven
   by a replay or a test instead.
 - `key-press-guard.ts` suppresses auto-repeat and keys left "down" by a lost `keyup`.
-- `use-keyboard-input.ts` and `use-game-events.ts` connect that layer to React.
+- `pointer.ts` turns a click target into a game event, so pointing and pressing keys
+  cannot drift into two different rule sets.
+- `gamepad/` holds the controller support: `bindings.ts` (the bindable actions, their
+  persistence, and defensive parsing), `gamepad-tracker.ts` (turns sampled frames into
+  press edges and repeats; pure, so it is tested without a browser), and
+  `use-gamepad-input.ts` (the polling loop and the focus ring).
+- `use-keyboard-input.ts` and `use-game-events.ts` connect the input layer to React.
 
 ### Testing
 

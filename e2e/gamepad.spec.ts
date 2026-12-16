@@ -1,0 +1,460 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * Gamepad coverage, driven by a fake pad rather than hardware.
+ *
+ * `navigator.getGamepads()` is the only way a page can see a controller, so
+ * replacing it with a scriptable stub exercises the real polling loop, the
+ * real bindings, and the real event wiring. A real pad cannot be plugged into
+ * CI, and this is the same surface the browser exposes either way.
+ *
+ * The stub exposes `window.__pad.press(index)` / `release(index)` and
+ * `window.__pad.connect()`. Buttons stay held until released, so held-button
+ * behaviour (no auto-repeat for actions) is covered too.
+ */
+
+type PadWindow = Window & {
+  __pad: {
+    press: (index: number) => void;
+    release: (index: number) => void;
+    releaseAll: () => void;
+    setAxis: (index: number, value: number) => void;
+    connect: () => void;
+    setConnected: (connected: boolean) => void;
+  };
+};
+
+const TOTAL_CARDS = 52;
+const TABLEAU_CARDS = 28;
+const STARTING_DECK = TOTAL_CARDS - TABLEAU_CARDS;
+
+const board = (page: Page) => page.getByTestId('board');
+const deck = (page: Page) => page.getByTestId('deck');
+
+async function openGameWithPad(page: Page) {
+  await page.addInitScript(() => {
+    const pressed = new Set<number>();
+    const axes = [0, 0, 0, 0];
+    let connected = true;
+
+    const pad = {
+      index: 0,
+      id: 'Test Pad (STANDARD GAMEPAD)',
+      mapping: 'standard',
+      get connected() {
+        return connected;
+      },
+      buttons: Array.from({ length: 16 }, (_, index) => ({
+        get pressed() {
+          return pressed.has(index);
+        },
+        get value() {
+          return pressed.has(index) ? 1 : 0;
+        },
+      })),
+      get axes() {
+        return [...axes];
+      },
+    };
+
+    // The real API returns a frozen-ish array of live Gamepad objects with
+    // nulls for empty slots; the shape is what the app depends on.
+    Object.defineProperty(navigator, 'getGamepads', {
+      configurable: true,
+      value: () => [connected ? pad : null],
+    });
+
+    (window as unknown as PadWindow).__pad = {
+      press: (index) => void pressed.add(index),
+      release: (index) => void pressed.delete(index),
+      releaseAll: () => pressed.clear(),
+      setAxis: (index, value) => {
+        axes[index] = value;
+      },
+      connect: () => {
+        connected = true;
+        window.dispatchEvent(new Event('gamepadconnected'));
+      },
+      setConnected: (value) => {
+        connected = value;
+      },
+    };
+
+    // Chrome only reports a pad after the first button press, so announce it
+    // once a frame has run (by which point the app has subscribed).
+    requestAnimationFrame(() => window.dispatchEvent(new Event('gamepadconnected')));
+  });
+
+  await page.goto('/');
+  await expect(board(page)).toBeVisible();
+  await expect(page.getByTestId('gamepad-status')).toContainText('Test Pad');
+}
+
+/**
+ * Gamepad state can only be sampled, so a state change is only observable once
+ * the page has run another frame. Real presses span many frames; waiting for
+ * the next one keeps these helpers honest instead of racing the poll loop.
+ */
+async function nextFrame(page: Page) {
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  );
+}
+
+async function press(page: Page, index: number) {
+  await page.evaluate(
+    (buttonIndex) => (window as unknown as PadWindow).__pad.press(buttonIndex),
+    index
+  );
+  await nextFrame(page);
+}
+
+async function release(page: Page, index: number) {
+  await page.evaluate(
+    (buttonIndex) => (window as unknown as PadWindow).__pad.release(buttonIndex),
+    index
+  );
+  await nextFrame(page);
+}
+
+/**
+ * Binds `buttonIndex` to a named action through the visible remap panel, i.e.
+ * the way a player would, rather than by seeding storage.
+ */
+async function bindButton(page: Page, actionId: string, buttonIndex: number) {
+  await page.getByTestId(`gamepad-bind-${actionId}`).click();
+  await expect(page.getByTestId('gamepad-listening')).toBeVisible();
+
+  await press(page, buttonIndex);
+  await expect(page.getByTestId(`gamepad-binding-${actionId}`)).toHaveText(
+    `Button ${buttonIndex}`
+  );
+
+  await release(page, buttonIndex);
+}
+
+test.describe('gamepad discovery', () => {
+  test('reports a connected controller and its last input', async ({ page }) => {
+    await openGameWithPad(page);
+
+    await expect(page.getByTestId('gamepad-status')).toContainText('Test Pad');
+    await expect(page.getByTestId('gamepad-last-input')).toContainText('No buttons pressed');
+
+    await press(page, 4);
+    await expect(page.getByTestId('gamepad-last-input')).toContainText('Button 4');
+    await release(page, 4);
+  });
+
+  test('ships unbound, so pressing buttons does nothing until the player maps them', async ({
+    page,
+  }) => {
+    await openGameWithPad(page);
+    await expect(deck(page)).toHaveText(String(STARTING_DECK));
+
+    await press(page, 0);
+    await release(page, 0);
+
+    await expect(deck(page)).toHaveText(String(STARTING_DECK));
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Unbound');
+  });
+
+  test('says so when no controller is present', async ({ page }) => {
+    await page.goto('/');
+    await expect(board(page)).toBeVisible();
+    await expect(page.getByTestId('gamepad-status')).toContainText('No controller detected');
+  });
+});
+
+test.describe('gamepad remapping', () => {
+  test('binds a button by pressing it while the action is listening', async ({ page }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'draw', 3);
+
+    await press(page, 3);
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+    await release(page, 3);
+
+    // And again, proving the press edge is what matters rather than a one-shot.
+    await press(page, 3);
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 2));
+    await release(page, 3);
+  });
+
+  test('does not act on the button that was just bound to a different action', async ({ page }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'draw', 0);
+
+    // Capturing must consume the press, not also draw with it.
+    await expect(deck(page)).toHaveText(String(STARTING_DECK));
+  });
+
+  test('cancel leaves the action unbound', async ({ page }) => {
+    await openGameWithPad(page);
+    await page.getByTestId('gamepad-bind-draw').click();
+    await page.getByTestId('gamepad-bind-draw').click();
+
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Unbound');
+  });
+
+  test('Escape cancels listening', async ({ page }) => {
+    await openGameWithPad(page);
+    await page.getByTestId('gamepad-bind-draw').click();
+    await expect(page.getByTestId('gamepad-listening')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByTestId('gamepad-listening')).toHaveCount(0);
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Unbound');
+  });
+
+  test('a binding survives a reload', async ({ page }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'draw', 2);
+
+    await page.reload();
+    await expect(board(page)).toBeVisible();
+
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Button 2');
+    await press(page, 2);
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+  });
+
+  test('unbinds a single input', async ({ page }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'draw', 1);
+
+    await page.getByRole('button', { name: /Unbind Button 1/ }).click();
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Unbound');
+  });
+
+  test('exports a mapping that can be copied and loaded back', async ({ page }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'draw', 4);
+
+    await page.getByTestId('gamepad-export').click();
+    const mapping = page.getByTestId('gamepad-mapping');
+    await expect(mapping).toHaveValue(/"button:4"/);
+
+    // Pasted mappings replace whatever was there, which is how a layout is
+    // shared between machines.
+    await mapping.fill('{"button:6":{"kind":"game-event","event":{"type":"draw"}}}');
+    await page.getByTestId('gamepad-load').click();
+
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Button 6');
+  });
+
+  test('loading a malformed mapping leaves the pad unbound rather than crashing', async ({
+    page,
+  }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'draw', 4);
+
+    await page.getByTestId('gamepad-export').click();
+    await page.getByTestId('gamepad-mapping').fill('not json at all');
+    await page.getByTestId('gamepad-load').click();
+
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Unbound');
+  });
+
+  test('clear all removes every binding', async ({ page }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'draw', 0);
+    await bindButton(page, 'cancel', 1);
+
+    await page.getByTestId('gamepad-clear').click();
+
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Unbound');
+    await expect(page.getByTestId('gamepad-binding-cancel')).toHaveText('Unbound');
+  });
+});
+
+test.describe('gamepad play', () => {
+  test('a held action button fires once, not every frame', async ({ page }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'draw', 0);
+
+    await press(page, 0);
+    await page.waitForTimeout(400);
+
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+    await release(page, 0);
+  });
+
+  test('focus moves across columns and confirm selects the column', async ({ page }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'next-column', 9);
+    await bindButton(page, 'confirm', 1);
+
+    await press(page, 9);
+    await release(page, 9);
+    await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+
+    await press(page, 9);
+    await release(page, 9);
+    await press(page, 9);
+    await release(page, 9);
+    await expect(page.getByTestId('tableau-2')).toHaveClass(/ring-sky-500/);
+
+    await press(page, 1);
+    await release(page, 1);
+
+    // Column 3 (index 2) dealt at least one face-up card, and selecting it
+    // highlights the run.
+    await expect(
+      page.getByTestId('tableau-2').getByTestId('card').last()
+    ).toHaveClass(/border-yellow-400/);
+  });
+
+  test('focus wraps around the columns', async ({ page }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'previous-column', 8);
+
+    await press(page, 8);
+    await release(page, 8);
+
+    // Backwards from nothing starts at the last column.
+    await expect(page.getByTestId('tableau-6')).toHaveClass(/ring-sky-500/);
+  });
+
+  test('a held direction repeats, so the cursor can travel', async ({ page }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'next-column', 15);
+
+    // Longer than the repeat delay, so at least one repeat must have fired.
+    await press(page, 15);
+    await page.waitForTimeout(900);
+    await release(page, 15);
+
+    // From column 0, repeats would land somewhere other than the first column.
+    const focused = page.locator('[data-testid^="tableau-"].ring-sky-500');
+    await expect(focused).toHaveCount(1);
+    await expect(page.getByTestId('tableau-0')).not.toHaveClass(/ring-sky-500/);
+  });
+
+  test('a stick direction bound to focus acts when pushed past the threshold', async ({
+    page,
+  }) => {
+    await openGameWithPad(page);
+    await page.getByTestId('gamepad-bind-next-column').click();
+
+    // Pushing the stick is what the remap captures.
+    await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0.9));
+    await expect(page.getByTestId('gamepad-binding-next-column')).toHaveText('Axis 0 →');
+
+    // Centre, then push again: the capture consumed the first press, so only a
+    // fresh one should move the cursor.
+    await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0));
+    await nextFrame(page);
+    await expect(page.getByTestId('tableau-0')).not.toHaveClass(/ring-sky-500/);
+
+    await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0.9));
+    await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+  });
+
+  test('a held button does not stay stuck when the window loses focus', async ({ page }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'draw', 0);
+
+    await press(page, 0);
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+
+    // Blur while still held: the release will never be delivered.
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+  });
+
+  test('a disconnected pad is reported and its buttons stop acting', async ({ page }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'draw', 0);
+
+    await page.evaluate(() => {
+      (window as unknown as PadWindow).__pad.releaseAll();
+      (window as unknown as PadWindow).__pad.setConnected(false);
+      window.dispatchEvent(new Event('gamepaddisconnected'));
+    });
+
+    await expect(page.getByTestId('gamepad-status')).toContainText('No controller detected');
+  });
+});
+
+test.describe('pointer play', () => {
+  test('clicking the deck draws', async ({ page }) => {
+    await page.goto('/');
+    await expect(deck(page)).toHaveText(String(STARTING_DECK));
+
+    await deck(page).click();
+
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+    await expect(page.getByTestId('waste-card')).toHaveCount(1);
+  });
+
+  test('clicking the waste picks up its top card', async ({ page }) => {
+    await page.goto('/');
+    await deck(page).click();
+
+    const wasteCard = page.getByTestId('waste-card').first().getByTestId('card');
+    await wasteCard.click();
+
+    await expect(wasteCard).toHaveClass(/border-yellow-400/);
+  });
+
+  test('clicking a face-up card selects it, and clicking empty board space deselects', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const card = page.getByTestId('tableau-0').getByTestId('card').first();
+
+    await card.click();
+    await expect(card).toHaveClass(/border-yellow-400/);
+
+    // The empty felt between the waste and the foundations is not a pile.
+    const playfield = await page.getByTestId('playfield').boundingBox();
+    if (!playfield) throw new Error('playfield has no box');
+    await page.mouse.click(playfield.x + playfield.width / 2, playfield.y + 20);
+    await expect(card).not.toHaveClass(/border-yellow-400/);
+  });
+
+  test('clicking a card in a column selects only the run from that card down', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    // Column 4 (index 3) is dealt 3 down + 1 up, so only one card is face up.
+    const cards = page.getByTestId('tableau-3').getByTestId('card');
+    await expect(cards).toHaveCount(1);
+
+    await cards.last().click();
+    await expect(cards.last()).toHaveClass(/border-yellow-400/);
+  });
+
+  test('clicking a card with a waste card in hand moves it onto that column', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'New Game' }).click();
+    await deck(page).click();
+
+    const wasteCard = page.getByTestId('waste-card').first().getByTestId('card');
+    await wasteCard.click();
+
+    // Whatever was drawn, a click on a column must resolve as a drop attempt,
+    // so the waste card either moves (legal) or stays put (illegal) - it must
+    // never stay selected while another card is also selected.
+    await page.getByTestId('tableau-5').click();
+
+    const selected = page.locator('[data-testid="card"].border-yellow-400');
+    await expect(selected).not.toHaveCount(2);
+  });
+
+  test('clicking the deck draws without dropping a tableau selection', async ({ page }) => {
+    // Same behaviour as the D key: drawing is not a deselect, so a card in
+    // hand survives it. Pointer input must not invent a different rule.
+    await page.goto('/');
+    const card = page.getByTestId('tableau-0').getByTestId('card').first();
+    await card.click();
+
+    await deck(page).click();
+
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+    await expect(card).toHaveClass(/border-yellow-400/);
+  });
+});

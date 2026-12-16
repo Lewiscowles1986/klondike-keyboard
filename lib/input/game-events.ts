@@ -11,6 +11,9 @@ export type GameEvent =
   | { type: 'foundation' }
   | { type: 'select-waste' }
   | { type: 'select-column'; column: number }
+  // A pointer can name the exact card that was clicked, which a digit key
+  // cannot. It selects that card and everything below it in the column.
+  | { type: 'select-card'; column: number; cardIndex: number }
   | { type: 'select-foundation'; pile: number }
   | { type: 'cancel' }
   | { type: 'new-game' };
