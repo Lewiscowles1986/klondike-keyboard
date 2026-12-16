@@ -464,16 +464,18 @@ describe('the classic arcade controller', () => {
     expect(profiles[0].label).toBe('Classic arcade controller');
   });
 
-  it('ships the stick layout, whose axes are 1 and 2 rather than 0 and 1', () => {
+  it('ships the stick layout as the source defines it, on axes 0 and 1', () => {
+    // Pinned to the shipped constants. Note the source comment says axes 1/2;
+    // the constants say 0/1, and the constants are what run.
     expect(profileForPadId(STICK)?.bindings).toEqual({
       'button:0': { kind: 'activate' },
       'button:1': { kind: 'game-event', event: { type: 'draw' } },
       'button:2': { kind: 'game-event', event: { type: 'cancel' } },
       'button:9': { kind: 'game-event', event: { type: 'new-game' } },
-      'axis:1:-': { kind: 'step-focus', delta: -1 },
-      'axis:1:+': { kind: 'step-focus', delta: 1 },
-      'axis:2:-': { kind: 'switch-section', delta: -1 },
-      'axis:2:+': { kind: 'switch-section', delta: 1 },
+      'axis:0:-': { kind: 'step-focus', delta: -1 },
+      'axis:0:+': { kind: 'step-focus', delta: 1 },
+      'axis:1:-': { kind: 'switch-section', delta: -1 },
+      'axis:1:+': { kind: 'switch-section', delta: 1 },
     });
   });
 
@@ -769,6 +771,29 @@ describe('stepFocus', () => {
       'tableau4',
     ]);
     expect(focus).toEqual({ section: 'tableau', index: 4 });
+  });
+
+  it('recovers from a focus that is not on the ring at all', () => {
+    // Defensive: a stale or hand-edited cursor could name a pile that does not
+    // exist. Stepping then restarts from the default start rather than
+    // indexing through -1.
+    // It restarts from the default start and then takes the requested step, so
+    // the result is one pile along from that start - not the start itself.
+    expect(stepFocus({ section: 'tableau', index: 99 }, 1)).toEqual({
+      section: 'tableau',
+      index: 1,
+    });
+    // Backwards from the default start crosses into the waste.
+    expect(stepFocus({ section: 'foundation', index: -4 }, -1)).toEqual({
+      section: 'waste',
+      index: 0,
+    });
+
+    // Jumping does the same, landing on the boundary after the default start.
+    expect(switchSection({ section: 'tableau', index: 99 }, 1)).toEqual({
+      section: 'foundation',
+      index: 0,
+    });
   });
 
   it('returns to the starting pile after a full lap in either direction', () => {

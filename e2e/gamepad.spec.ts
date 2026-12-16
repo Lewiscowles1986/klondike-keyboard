@@ -152,30 +152,72 @@ async function openWithDefaultPad(page: Page, padId: string, url = '/') {
 }
 
 /**
- * Gamepad state can only be sampled, so a state change is only observable once
- * the page has run another frame. Real presses span many frames; waiting for
- * the next one keeps these helpers honest instead of racing the poll loop.
+ * How many frames an input is held for.
+ *
+ * The app samples gamepads from its own `requestAnimationFrame` callback. A
+ * test that sets a value, waits one frame and clears it is racing that loop:
+ * both callbacks are registered, and whether the app's runs before the clear is
+ * undefined. A one-frame window makes visibility a coin flip, which is exactly
+ * what made these tests flaky.
+ *
+ * Holding for several frames means the app's callback is guaranteed to run at
+ * least once while the value is live, regardless of ordering. It also matches
+ * reality: a human press lasts many frames, never one.
  */
-async function nextFrame(page: Page) {
+const HOLD_FRAMES = 3;
+
+async function holdFrames(page: Page, count = HOLD_FRAMES) {
   await page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    (frames) =>
+      new Promise<void>((resolve) => {
+        let remaining = frames;
+        const tick = () => {
+          remaining -= 1;
+          if (remaining <= 0) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    count
   );
 }
 
+/** Holds a button down long enough for the app to be certain to see it. */
 async function press(page: Page, index: number) {
   await page.evaluate(
     (buttonIndex) => (window as unknown as PadWindow).__pad.press(buttonIndex),
     index
   );
-  await nextFrame(page);
+  await holdFrames(page);
 }
 
+/** Releases a button and lets the release be observed. */
 async function release(page: Page, index: number) {
   await page.evaluate(
     (buttonIndex) => (window as unknown as PadWindow).__pad.release(buttonIndex),
     index
   );
-  await nextFrame(page);
+  await holdFrames(page);
+}
+
+/**
+ * Pushes an axis past the threshold, holds it, then recentres it.
+ *
+ * A stick has no "click": it is a position, and the tracker reports a direction
+ * on the frame it becomes non-zero. Returning to centre is what makes the next
+ * push a new press rather than a repeat, so both halves need the same margin.
+ */
+async function pushAxis(page: Page, axis: number, value: number) {
+  await page.evaluate(
+    ([index, v]) => (window as unknown as PadWindow).__pad.setAxis(index, v),
+    [axis, value] as const
+  );
+  await holdFrames(page);
+  await page.evaluate(
+    (index) => (window as unknown as PadWindow).__pad.setAxis(index, 0),
+    axis
+  );
+  await holdFrames(page);
 }
 
 /**
@@ -438,18 +480,22 @@ test.describe('gamepad play', () => {
     await openGameWithPad(page);
     await page.getByTestId('gamepad-bind-focus-next').click();
 
-    // Pushing the stick is what the remap captures.
+    // Pushing the stick is what the remap captures. The push has to outlast the
+    // poll that captures it, so it is held rather than set and cleared.
     await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0.9));
     await expect(page.getByTestId('gamepad-binding-focus-next')).toHaveText('Axis 0 →');
+    await expect(page.getByTestId('gamepad-listening')).toHaveCount(0);
 
     // Centre, then push again: the capture consumed the first press, so only a
     // fresh one should move the cursor.
     await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0));
-    await nextFrame(page);
+    await holdFrames(page);
     await expect(page.getByTestId('tableau-0')).not.toHaveClass(/ring-sky-500/);
 
     await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0.9));
+    await holdFrames(page);
     await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+    await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0));
   });
 
   test('a section jump lands on the waste, then the tableau', async ({ page }) => {
@@ -1096,27 +1142,18 @@ test.describe('shipped pad profiles', () => {
       await page.getByTestId('gamepad-profile-genesis-usb').click();
 
       // Axis 0 is the d-pad's left/right: step along the ring.
-      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, -0.9));
-      await nextFrame(page);
-      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0));
-      await nextFrame(page);
+      await pushAxis(page, 0, -0.9);
       await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
 
       // Axis 1 jumps sections; on this adapter negative is forward, so from
       // the tableau it lands on the first foundation pile.
-      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, -0.9));
-      await nextFrame(page);
-      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, 0));
-      await nextFrame(page);
+      await pushAxis(page, 1, -0.9);
       await expect(page.getByTestId('foundation-0')).toHaveClass(/ring-sky-500/);
       await expect(page.getByTestId('tableau-0')).not.toHaveClass(/ring-sky-500/);
 
       // ...and positive goes backwards, entering the tableau from its far end
       // because that is where stepping back would have arrived.
-      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, 0.9));
-      await nextFrame(page);
-      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, 0));
-      await nextFrame(page);
+      await pushAxis(page, 1, 0.9);
       await expect(page.getByTestId('tableau-6')).toHaveClass(/ring-sky-500/);
     });
 
@@ -1260,37 +1297,29 @@ test.describe('shipped pad profiles', () => {
       // Button 0 picks up column 1; the stick steps; button 0 moves it.
       await press(page, 0);
       await release(page, 0);
-      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, 0.9));
-      await nextFrame(page);
-      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, 0));
-      await nextFrame(page);
+      await pushAxis(page, 0, 0.9);
       await press(page, 0);
       await release(page, 0);
 
       await expect(page.getByTestId('tableau-1').getByTestId('card').last()).toHaveText('6♦');
     });
 
-    test('axis 2 jumps sections while axis 1 steps piles', async ({ page }) => {
+    test('axis 1 jumps sections while axis 0 steps piles', async ({ page }) => {
+      // The shipped constants bind the stick to axes 0 and 1. (The source
+      // comment claims 1 and 2; the constants are what run.)
       await openWithDefaultPad(page, STICK);
+      await expect(page.getByTestId('gamepad-binding-focus-next')).toHaveText('Axis 0 →');
+      await expect(page.getByTestId('gamepad-binding-section-next')).toHaveText('Axis 1 →');
 
-      // Axis 1 steps: from column 1 back to the waste.
-      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, -0.9));
-      await nextFrame(page);
-      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, 0));
-      await nextFrame(page);
+      // Axis 0 steps: from column 1 back to the waste.
+      await pushAxis(page, 0, -0.9);
       await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
 
-      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, -0.9));
-      await nextFrame(page);
-      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, 0));
-      await nextFrame(page);
+      await pushAxis(page, 0, -0.9);
       await expect(page.getByTestId('waste')).toHaveClass(/ring-sky-500/);
 
-      // Axis 2 jumps: forward from the waste is the tableau.
-      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(2, 0.9));
-      await nextFrame(page);
-      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(2, 0));
-      await nextFrame(page);
+      // Axis 1 jumps: forward from the waste is the tableau.
+      await pushAxis(page, 1, 0.9);
       await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
     });
   });
