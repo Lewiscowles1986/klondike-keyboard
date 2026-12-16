@@ -22,6 +22,37 @@ describe('resolveKeyBinding', () => {
     expect(resolveKeyBinding('7')).toEqual({ type: 'select-column', column: 6 });
   });
 
+  it('maps Shift+1-4 to foundation piles in suit order', () => {
+    expect(resolveKeyBinding('1', true)).toEqual({ type: 'select-foundation', pile: 0 });
+    expect(resolveKeyBinding('4', true)).toEqual({ type: 'select-foundation', pile: 3 });
+  });
+
+  it('maps Shift+1-4 when the browser reports the shifted digit character', () => {
+    // US layout `KeyboardEvent.key` values for Shift+1 through Shift+4.
+    expect(resolveKeyBinding('!', true)).toEqual({ type: 'select-foundation', pile: 0 });
+    expect(resolveKeyBinding('@', true)).toEqual({ type: 'select-foundation', pile: 1 });
+    expect(resolveKeyBinding('#', true)).toEqual({ type: 'select-foundation', pile: 2 });
+    expect(resolveKeyBinding('$', true)).toEqual({ type: 'select-foundation', pile: 3 });
+  });
+
+  it('leaves Shift+5-8 unbound, since there are only four foundation piles', () => {
+    expect(resolveKeyBinding('5', true)).toBeNull();
+    expect(resolveKeyBinding('%', true)).toBeNull();
+    expect(resolveKeyBinding('7', true)).toBeNull();
+  });
+
+  it('uses the physical digit for layouts where a digit needs Shift', () => {
+    // AZERTY: Shift+the Digit1 key yields "1", not "!".
+    expect(resolveKeyBinding('1', true, 'Digit1')).toEqual({
+      type: 'select-foundation',
+      pile: 0,
+    });
+  });
+
+  it('still resolves Shift+letter as the unshifted binding', () => {
+    expect(resolveKeyBinding('D', true)).toEqual({ type: 'draw' });
+  });
+
   it('returns null for unbound keys', () => {
     expect(resolveKeyBinding('q')).toBeNull();
     expect(resolveKeyBinding('0')).toBeNull();

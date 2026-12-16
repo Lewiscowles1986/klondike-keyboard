@@ -32,7 +32,7 @@ export function useKeyboardInput(
       if (isEditable(event.target)) return;
 
       const key = event.key.toLowerCase();
-      const gameEvent = resolveKeyBinding(key);
+      const gameEvent = resolveKeyBinding(key, event.shiftKey, event.code);
       if (!gameEvent) return;
       if (!guard.shouldHandle(key, event.repeat)) return;
 

@@ -11,6 +11,7 @@ export type GameEvent =
   | { type: 'foundation' }
   | { type: 'select-waste' }
   | { type: 'select-column'; column: number }
+  | { type: 'select-foundation'; pile: number }
   | { type: 'cancel' }
   | { type: 'new-game' };
 
