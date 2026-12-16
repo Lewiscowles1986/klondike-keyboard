@@ -13,14 +13,26 @@ import {
 } from '@/lib/input/gamepad/bindings';
 import type { GamepadInputState } from '@/lib/input/gamepad/use-gamepad-input';
 
+/**
+ * The three cursor verbs are the puzzle a player has to solve, so the panel
+ * says what each one does to the cursor rather than leaving them as opaque
+ * labels.
+ */
+function describeSectionTarget(action: GamepadAction): string {
+  if (action.kind === 'step-focus') return 'within a section';
+  if (action.kind === 'switch-section') return 'waste → tableau → foundation';
+  if (action.kind === 'activate') return 'the focused pile';
+  return '';
+}
+
 function bindingLabel(action: GamepadAction): string {
   if (action.kind === 'game-event') {
     // The event type is enough to tell actions apart; the payload-bearing
     // ones are all reachable from a pointer or a digit key instead.
     return action.event.type;
   }
-  if (action.kind === 'confirm') return 'confirm';
-  return `focus ${action.target} ${action.delta > 0 ? '→' : '←'}`;
+  if (action.kind === 'activate') return 'activate';
+  return `${action.kind} ${action.delta > 0 ? '→' : '←'}`;
 }
 
 /**
@@ -81,6 +93,12 @@ export function GamepadControls({ gamepad }: { gamepad: GamepadInputState }) {
         </p>
       )}
 
+      <p className="text-muted-foreground mt-2">
+        Six bindings play the whole game. <strong>Act</strong> means whatever the focused
+        pile makes obvious: pick it up, move what you are holding there, or send it to its
+        foundation.
+      </p>
+
       <ul className="mt-2 space-y-1">
         {GAMEPAD_ACTIONS.map(({ id, label, action }) => {
           const inputs = inputsForAction(gamepad.bindings, action);
@@ -93,6 +111,10 @@ export function GamepadControls({ gamepad }: { gamepad: GamepadInputState }) {
                 {isRepeatable(action) && (
                   <span className="text-muted-foreground"> (repeats while held)</span>
                 )}
+                <span className="text-muted-foreground font-mono text-xs">
+                  {' '}
+                  {describeSectionTarget(action)}
+                </span>
               </span>
               <span className="flex items-center gap-1">
                 <span

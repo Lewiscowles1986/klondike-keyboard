@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Emitter } from '../emitter';
-import type { GameEvent } from '../game-events';
+import type { GameEvent, PileTarget } from '../game-events';
 import {
   assignBinding,
+  FOCUS_SECTIONS,
+  FOCUS_SECTION_SIZES,
+  type FocusSection,
   clearBinding,
   GAMEPAD_ACTION_BY_ID,
   loadGamepadBindings,
@@ -22,10 +25,10 @@ import {
 /**
  * Where the pad's cursor is pointing. Kept apart from the game's selection:
  * the cursor is where the player is pointing, the selection is the card(s)
- * currently in hand. Confirming the cursor emits an ordinary select event, so
- * the game rules never learn that a pad exists.
+ * currently in hand. Committing the cursor emits an `activate` event, so the
+ * game rules never learn that a pad exists.
  */
-export type GamepadFocus = { target: 'column' | 'foundation'; index: number };
+export type GamepadFocus = { section: FocusSection; index: number };
 
 /** The most recent input seen, bound or not, for identifying buttons. */
 export type GamepadLastInput = {
@@ -52,21 +55,43 @@ export type GamepadInputState = {
   replaceBindings: (raw: string) => void;
 };
 
-export const COLUMN_COUNT = 7;
-export const FOUNDATION_COUNT = 4;
-
-export function moveFocus(
-  focus: GamepadFocus | null,
-  target: 'column' | 'foundation',
-  delta: -1 | 1
-): GamepadFocus {
-  const count = target === 'column' ? COLUMN_COUNT : FOUNDATION_COUNT;
-  // Moving onto a different row starts at the near edge, so a player always
-  // lands somewhere predictable. Movement within a row wraps.
-  if (!focus || focus.target !== target) {
-    return { target, index: delta > 0 ? 0 : count - 1 };
+/** Steps the cursor within its section, wrapping at the ends. */
+export function stepFocus(focus: GamepadFocus | null, delta: -1 | 1): GamepadFocus {
+  if (!focus) {
+    // Nothing focused yet: start in the tableau, where most play begins.
+    return { section: 'tableau', index: delta > 0 ? 0 : FOCUS_SECTION_SIZES.tableau - 1 };
   }
-  return { target, index: (focus.index + delta + count) % count };
+
+  const count = FOCUS_SECTION_SIZES[focus.section];
+  return { section: focus.section, index: (focus.index + delta + count) % count };
+}
+
+/**
+ * Jumps to the next or previous section, always landing on its first stop so
+ * the player knows where they are. Sections run waste -> tableau -> foundation.
+ */
+export function switchSection(focus: GamepadFocus | null, delta: -1 | 1): GamepadFocus {
+  // Nothing focused yet: land on the near edge of the ring, the same way
+  // stepping does, so the first jump always reaches the waste going forwards.
+  if (!focus) {
+    return { section: delta > 0 ? 'waste' : 'foundation', index: 0 };
+  }
+
+  const current = FOCUS_SECTIONS.indexOf(focus.section);
+  const next = (current + delta + FOCUS_SECTIONS.length) % FOCUS_SECTIONS.length;
+  return { section: FOCUS_SECTIONS[next], index: 0 };
+}
+
+/** The game event that commits to whatever the cursor is on. */
+export function focusTarget(focus: GamepadFocus): PileTarget {
+  switch (focus.section) {
+    case 'waste':
+      return { kind: 'waste' };
+    case 'tableau':
+      return { kind: 'tableau', column: focus.index };
+    case 'foundation':
+      return { kind: 'foundation', pile: focus.index };
+  }
 }
 
 function toSnapshot(pad: Gamepad): GamepadSnapshot {
@@ -185,20 +210,23 @@ export function useGamepadInput(
         return;
       }
 
-      if (action.kind === 'confirm') {
-        // Confirming before moving starts from the first column, so the first
+      if (action.kind === 'activate') {
+        // Acting before moving starts from the first column, so the first
         // press on a pad does something instead of being swallowed.
-        const current = focusRef.current ?? { target: 'column' as const, index: 0 };
+        const current = focusRef.current ?? { section: 'tableau' as const, index: 0 };
         setFocusSafely(current);
-        if (current.target === 'column') {
-          emitter.emit({ type: 'select-column', column: current.index });
-        } else {
-          emitter.emit({ type: 'select-foundation', pile: current.index });
-        }
+        // What this means is the game's decision: it depends on what is in
+        // hand, which only the game knows.
+        emitter.emit({ type: 'activate', target: focusTarget(current) });
         return;
       }
 
-      setFocusSafely(moveFocus(focusRef.current, action.target, action.delta));
+      if (action.kind === 'step-focus') {
+        setFocusSafely(stepFocus(focusRef.current, action.delta));
+        return;
+      }
+
+      setFocusSafely(switchSection(focusRef.current, action.delta));
     },
     [emitter, setFocusSafely]
   );

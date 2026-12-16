@@ -18,8 +18,23 @@ export type GameEvent =
   // cannot. It selects that card and everything below it in the column.
   | { type: 'select-card'; column: number; cardIndex: number }
   | { type: 'select-foundation'; pile: number }
+  // One button, many meanings: the pile under the player's cursor decides what
+  // happens, and what is already in hand decides whether it is a pick-up or a
+  // commitment. Resolving it needs the game's selection state, so it is a game
+  // event rather than something the input layer can decide alone.
+  | { type: 'activate'; target: PileTarget }
   | { type: 'cancel' }
   | { type: 'new-game' };
+
+/**
+ * A pile, addressed the way a controller cursor addresses it. This is
+ * deliberately coarser than `PointerTarget`: a cursor has no way to say "the
+ * third card down", so it names a pile and lets the game apply its own rules.
+ */
+export type PileTarget =
+  | { kind: 'waste' }
+  | { kind: 'tableau'; column: number }
+  | { kind: 'foundation'; pile: number };
 
 /** Where a foundation move should take its card from. */
 export type FoundationSource =

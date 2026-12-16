@@ -2,6 +2,8 @@ import {
   assignBinding,
   clearBinding,
   describeInput,
+  FOCUS_SECTIONS,
+  FOCUS_SECTION_SIZES,
   GAMEPAD_ACTIONS,
   inputKey,
   inputsForAction,
@@ -19,7 +21,7 @@ import {
   REPEAT_INTERVAL_MS,
   type GamepadSnapshot,
 } from './gamepad-tracker';
-import { moveFocus } from './use-gamepad-input';
+import { focusTarget, stepFocus, switchSection } from './use-gamepad-input';
 
 const BUTTON_COUNT = 16;
 
@@ -42,7 +44,7 @@ function pad(
 }
 
 const DRAW: GamepadAction = { kind: 'game-event', event: { type: 'draw' } };
-const NEXT_COLUMN: GamepadAction = { kind: 'move-focus', target: 'column', delta: 1 };
+const STEP_FORWARD: GamepadAction = { kind: 'step-focus', delta: 1 };
 
 describe('input keys', () => {
   it('round-trips buttons and each axis direction', () => {
@@ -64,16 +66,17 @@ describe('bindings', () => {
     expect(parseGamepadBindings('')).toEqual({});
   });
 
-  it('only repeats focus movement, never a game action', () => {
-    expect(isRepeatable(NEXT_COLUMN)).toBe(true);
+  it('only repeats focus movement, never an action', () => {
+    expect(isRepeatable(STEP_FORWARD)).toBe(true);
+    expect(isRepeatable({ kind: 'switch-section', delta: 1 })).toBe(true);
     expect(isRepeatable(DRAW)).toBe(false);
-    expect(isRepeatable({ kind: 'confirm' })).toBe(false);
+    expect(isRepeatable({ kind: 'activate' })).toBe(false);
   });
 
   it('replaces an existing binding for the same input', () => {
     const bound = assignBinding({}, 'button:0', DRAW);
-    const rebound = assignBinding(bound, 'button:0', NEXT_COLUMN);
-    expect(rebound['button:0']).toEqual(NEXT_COLUMN);
+    const rebound = assignBinding(bound, 'button:0', STEP_FORWARD);
+    expect(rebound['button:0']).toEqual(STEP_FORWARD);
   });
 
   it('allows several inputs on one action and lists them in a stable order', () => {
@@ -94,17 +97,17 @@ describe('bindings', () => {
   });
 
   it('clears a binding without touching the others', () => {
-    const bindings = assignBinding(assignBinding({}, 'button:0', DRAW), 'button:1', NEXT_COLUMN);
+    const bindings = assignBinding(assignBinding({}, 'button:0', DRAW), 'button:1', STEP_FORWARD);
     const cleared = clearBinding(bindings, 'button:0');
 
     expect(cleared['button:0']).toBeUndefined();
-    expect(cleared['button:1']).toEqual(NEXT_COLUMN);
+    expect(cleared['button:1']).toEqual(STEP_FORWARD);
     // The original is untouched, so React state updates stay predictable.
     expect(bindings['button:0']).toEqual(DRAW);
   });
 
   it('round-trips through serialisation', () => {
-    const bindings = assignBinding({}, 'axis:0:-', NEXT_COLUMN);
+    const bindings = assignBinding({}, 'axis:0:-', STEP_FORWARD);
     expect(parseGamepadBindings(serialiseGamepadBindings(bindings))).toEqual(bindings);
   });
 
@@ -118,24 +121,47 @@ describe('bindings', () => {
         JSON.stringify({
           'button:0': { kind: 'game-event', event: { type: 'nope' } },
           'button:1': { kind: 'game-event', event: { type: 'select-column', column: 99 } },
-          'button:2': { kind: 'move-focus', target: 'column', delta: 2 },
+          'button:2': { kind: 'step-focus', delta: 2 },
           'button:3': { kind: 'game-event', event: { type: 'draw' } },
         })
       )
     ).toEqual({ 'button:3': { kind: 'game-event', event: { type: 'draw' } } });
   });
 
-  it('drops a card source stored against a bound button, which has no pointer', () => {
-    expect(
-      parseGamepadBindings(
-        JSON.stringify({
-          'button:0': {
-            kind: 'game-event',
-            event: { type: 'foundation', from: { kind: 'waste' } },
-          },
-        })
-      )
-    ).toEqual({ 'button:0': { kind: 'game-event', event: { type: 'foundation' } } });
+  it('migrates a layout saved by the earlier per-verb design', () => {
+    // The author's real Xbox layout. `foundation` and `select-waste` collapse
+    // into `activate`, `confirm` becomes `activate`, and column stepping
+    // becomes section-local stepping.
+    const legacy = {
+      'button:2': { kind: 'game-event', event: { type: 'draw' } },
+      'button:0': { kind: 'game-event', event: { type: 'foundation' } },
+      'button:5': { kind: 'move-focus', target: 'column', delta: 1 },
+      'button:4': { kind: 'move-focus', target: 'column', delta: -1 },
+      'button:3': { kind: 'game-event', event: { type: 'select-waste' } },
+      'button:1': { kind: 'game-event', event: { type: 'cancel' } },
+      'button:8': { kind: 'game-event', event: { type: 'new-game' } },
+      'button:7': { kind: 'move-focus', target: 'foundation', delta: 1 },
+      'button:6': { kind: 'move-focus', target: 'foundation', delta: -1 },
+      'button:10': { kind: 'confirm' },
+    };
+
+    expect(parseGamepadBindings(JSON.stringify(legacy))).toEqual({
+      'button:2': { kind: 'game-event', event: { type: 'draw' } },
+      'button:0': { kind: 'activate' },
+      'button:5': { kind: 'step-focus', delta: 1 },
+      'button:4': { kind: 'step-focus', delta: -1 },
+      'button:3': { kind: 'activate' },
+      'button:1': { kind: 'game-event', event: { type: 'cancel' } },
+      'button:8': { kind: 'game-event', event: { type: 'new-game' } },
+      'button:10': { kind: 'activate' },
+    });
+  });
+
+  it('drops legacy foundation stepping, which has no equivalent', () => {
+    const migrated = parseGamepadBindings(
+      JSON.stringify({ 'button:7': { kind: 'move-focus', target: 'foundation', delta: 1 } })
+    );
+    expect(migrated).toEqual({});
   });
 
   it('survives storage that throws', () => {
@@ -173,22 +199,25 @@ describe('bindings', () => {
     expect(loadGamepadBindings(storage)).toEqual(bindings);
   });
 
-  it('offers a bindable action for every event the keyboard can produce', () => {
-    const bound = new Set(
-      GAMEPAD_ACTIONS.filter((definition) => definition.action.kind === 'game-event').map(
-        (definition) => (definition.action as Extract<GamepadAction, { kind: 'game-event' }>).event.type
+  it('binds only the actions a cursor cannot express', () => {
+    // Picking a card up, moving it and sending it to a foundation are all
+    // `activate`, so binding them separately would ask the player to learn the
+    // game twice. What is left are the verbs with no pile to point at.
+    const boundEventTypes = new Set(
+      GAMEPAD_ACTIONS.flatMap((definition) =>
+        definition.action.kind === 'game-event' ? [definition.action.event.type] : []
       )
     );
 
-    for (const type of [
-      'draw',
-      'foundation',
-      'select-waste',
-      'cancel',
-      'new-game',
-    ] as const) {
-      expect(bound).toContain(type);
-    }
+    expect(boundEventTypes).toEqual(new Set(['draw', 'cancel', 'new-game']));
+    expect(GAMEPAD_ACTIONS.map((definition) => definition.action.kind)).toContain('activate');
+  });
+
+  it('covers every pile the game can act on with a cursor section', () => {
+    // Waste, seven columns and four foundation piles; the cursor walks all of
+    // them, which is what keeps `activate` able to reach every move.
+    expect(FOCUS_SECTIONS).toEqual(['waste', 'tableau', 'foundation']);
+    expect(FOCUS_SECTION_SIZES).toEqual({ waste: 1, tableau: 7, foundation: 4 });
   });
 });
 
@@ -220,7 +249,7 @@ describe('gamepad tracker', () => {
   });
 
   it('repeats a focus action only after the initial delay, then on an interval', () => {
-    const tracker = trackerWith({ 'button:0': NEXT_COLUMN });
+    const tracker = trackerWith({ 'button:0': STEP_FORWARD });
 
     tracker.poll([pad({ pressed: [0] })], 0);
     expect(tracker.poll([pad({ pressed: [0] })], REPEAT_DELAY_MS - 1).actions).toEqual([]);
@@ -245,14 +274,14 @@ describe('gamepad tracker', () => {
   });
 
   it('turns a stick beyond the threshold into a directional input', () => {
-    const tracker = trackerWith({ 'axis:0:-': NEXT_COLUMN });
+    const tracker = trackerWith({ 'axis:0:-': STEP_FORWARD });
     const result = tracker.poll([pad({ axes: [-0.9, 0, 0, 0] })], 0);
 
     expect(result.actions).toEqual([expect.objectContaining({ input: 'axis:0:-' })]);
   });
 
   it('ignores stick drift below the threshold', () => {
-    const tracker = trackerWith({ 'axis:0:+': NEXT_COLUMN });
+    const tracker = trackerWith({ 'axis:0:+': STEP_FORWARD });
     const result = tracker.poll([pad({ axes: [AXIS_THRESHOLD, 0, 0, 0] })], 0);
 
     expect(result.actions).toEqual([]);
@@ -331,36 +360,73 @@ describe('gamepad tracker', () => {
   });
 });
 
-describe('moveFocus', () => {
-  it('starts at the first item when entering a row forwards', () => {
-    expect(moveFocus(null, 'column', 1)).toEqual({ target: 'column', index: 0 });
-    expect(moveFocus(null, 'foundation', 1)).toEqual({ target: 'foundation', index: 0 });
+describe('stepFocus', () => {
+  it('starts in the tableau, where most play begins', () => {
+    expect(stepFocus(null, 1)).toEqual({ section: 'tableau', index: 0 });
+    expect(stepFocus(null, -1)).toEqual({ section: 'tableau', index: 6 });
   });
 
-  it('starts at the last item when entering a row backwards', () => {
-    expect(moveFocus(null, 'column', -1)).toEqual({ target: 'column', index: 6 });
-    expect(moveFocus(null, 'foundation', -1)).toEqual({ target: 'foundation', index: 3 });
+  it('wraps within the current section', () => {
+    expect(stepFocus({ section: 'tableau', index: 6 }, 1)).toEqual({ section: 'tableau', index: 0 });
+    expect(stepFocus({ section: 'tableau', index: 0 }, -1)).toEqual({ section: 'tableau', index: 6 });
   });
 
-  it('wraps within a row', () => {
-    expect(moveFocus({ target: 'column', index: 6 }, 'column', 1)).toEqual({
-      target: 'column',
+  it('stays inside the waste, which has a single stop', () => {
+    expect(stepFocus({ section: 'waste', index: 0 }, 1)).toEqual({ section: 'waste', index: 0 });
+  });
+
+  it('wraps the four foundation piles', () => {
+    expect(stepFocus({ section: 'foundation', index: 3 }, 1)).toEqual({
+      section: 'foundation',
       index: 0,
     });
-    expect(moveFocus({ target: 'column', index: 0 }, 'column', -1)).toEqual({
-      target: 'column',
-      index: 6,
+  });
+});
+
+describe('switchSection', () => {
+  it('jumps forward through waste, tableau, then foundation', () => {
+    expect(switchSection({ section: 'waste', index: 0 }, 1)).toEqual({ section: 'tableau', index: 0 });
+    expect(switchSection({ section: 'tableau', index: 4 }, 1)).toEqual({
+      section: 'foundation',
+      index: 0,
+    });
+    expect(switchSection({ section: 'foundation', index: 2 }, 1)).toEqual({
+      section: 'waste',
+      index: 0,
     });
   });
 
-  it('restarts at the near edge when switching rows', () => {
-    expect(moveFocus({ target: 'column', index: 4 }, 'foundation', 1)).toEqual({
-      target: 'foundation',
+  it('jumps backwards, wrapping past the waste', () => {
+    expect(switchSection({ section: 'waste', index: 0 }, -1)).toEqual({
+      section: 'foundation',
       index: 0,
     });
-    expect(moveFocus({ target: 'foundation', index: 1 }, 'column', -1)).toEqual({
-      target: 'column',
-      index: 6,
+    expect(switchSection({ section: 'foundation', index: 3 }, -1)).toEqual({
+      section: 'tableau',
+      index: 0,
+    });
+  });
+
+  it('lands on the near edge when nothing is focused yet', () => {
+    expect(switchSection(null, 1)).toEqual({ section: 'waste', index: 0 });
+    expect(switchSection(null, -1)).toEqual({ section: 'foundation', index: 0 });
+  });
+
+  it('lands on the first stop rather than carrying the old index across', () => {
+    expect(switchSection({ section: 'tableau', index: 5 }, 1)).toEqual({
+      section: 'foundation',
+      index: 0,
+    });
+  });
+});
+
+describe('focusTarget', () => {
+  it('names the pile the cursor is on, which is what activate commits to', () => {
+    expect(focusTarget({ section: 'waste', index: 0 })).toEqual({ kind: 'waste' });
+    expect(focusTarget({ section: 'tableau', index: 3 })).toEqual({ kind: 'tableau', column: 3 });
+    expect(focusTarget({ section: 'foundation', index: 2 })).toEqual({
+      kind: 'foundation',
+      pile: 2,
     });
   });
 });

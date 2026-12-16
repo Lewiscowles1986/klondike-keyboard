@@ -7,7 +7,12 @@ import { Button } from "@/components/ui/button"
 import { SUITS, RANKS, createDeck, seededRandom, Card } from '../lib/cards';
 import { getRandomInt, getQueryParam } from '@/lib/utils';
 import { createEmitter } from '@/lib/input/emitter';
-import type { FoundationSource, GameEvent, GameEventHandlers } from '@/lib/input/game-events';
+import type {
+  FoundationSource,
+  GameEvent,
+  GameEventHandlers,
+  PileTarget,
+} from '@/lib/input/game-events';
 import { useGameEvents } from '@/lib/input/use-game-events';
 import { useKeyboardInput } from '@/lib/input/use-keyboard-input';
 import { resolvePointerTarget, type PointerTarget } from '@/lib/input/pointer';
@@ -282,6 +287,65 @@ export function KlondikeSolitaireComponent() {
   };
 
   /**
+   * The single controller action: "do the obvious thing with the pile my cursor
+   * is on".
+   *
+   * This is where the pad stops needing six buttons. What the button means
+   * depends on two things the game already knows - what is in hand, and which
+   * pile the cursor is on - so the player only has to learn "A commits":
+   *
+   * - nothing in hand, cursor on a pile: pick it up, exactly as the pile's key
+   *   would (waste top, column run, foundation top);
+   * - a card in hand, cursor on a different tableau column: try to move it
+   *   there;
+   * - a card in hand, cursor on the pile holding it: send it to its foundation,
+   *   which is what `F` does and the reason a double-click exists for a mouse;
+   * - a card in hand, cursor on any foundation: send it, since the destination
+   *   is chosen by suit and the cursor cannot mean "put it in this exact pile".
+   *
+   * Every branch defers to the same functions the keyboard uses, so the pad
+   * cannot drift into its own rules.
+   */
+  const activatePile = (target: PileTarget) => {
+    const holdsSelection =
+      selectedWasteCard || selectedFoundation !== null || selectedColumn !== null;
+    const cursorOnSelectedSource =
+      (target.kind === 'waste' && selectedWasteCard) ||
+      (target.kind === 'tableau' && selectedColumn === target.column) ||
+      (target.kind === 'foundation' && selectedFoundation === target.pile);
+
+    if (holdsSelection && (cursorOnSelectedSource || target.kind === 'foundation')) {
+      // Already holding what this pile would give us, so committing means
+      // sending it on rather than picking it up again.
+      if (selectedFoundation !== null && target.kind === 'foundation') {
+        // Re-selecting a foundation pile is the existing deselect gesture.
+        selectFoundation(target.pile);
+        return;
+      }
+      tryMoveToFoundation();
+      return;
+    }
+
+    switch (target.kind) {
+      case 'waste':
+        if (waste.length === 0) return;
+        setSelectedWasteCard(true);
+        setSelectedColumn(null);
+        setSelectedCards([]);
+        setSelectedFoundation(null);
+        return;
+
+      case 'tableau':
+        selectColumn(target.column);
+        return;
+
+      case 'foundation':
+        selectFoundation(target.pile);
+        return;
+    }
+  };
+
+  /**
    * Selects the top card of one foundation pile, or deselects it when the same
    * pile is chosen again (so a stray key press can be undone, like Esc).
    *
@@ -337,6 +401,7 @@ export function KlondikeSolitaireComponent() {
     'select-column': whenPlaying(({ column }) => selectColumn(column)),
     'select-card': whenPlaying(({ column, cardIndex }) => selectCard(column, cardIndex)),
     'select-foundation': whenPlaying(({ pile }) => selectFoundation(pile)),
+    activate: whenPlaying(({ target }) => activatePile(target)),
     cancel: whenPlaying(deselectAll),
     // New game stays available after a win, which is how the win screen is dismissed.
     'new-game': () => initializeGame(),
@@ -387,7 +452,12 @@ export function KlondikeSolitaireComponent() {
         </div>
         <div onClick={clickEmptyBoard} data-testid="playfield">
           <div className="flex justify-between mb-4">
-            <div className="flex space-x-2" data-testid="waste">
+            <div
+              className={`flex space-x-2 rounded ${
+                focus?.section === 'waste' ? 'ring-2 ring-sky-500 ring-offset-1' : ''
+              }`}
+              data-testid="waste"
+            >
               <div className="w-10 h-14 rounded border border-dashed flex items-center justify-center cursor-pointer"
                    data-testid="deck"
                    onClick={clickTarget({ kind: 'deck' })}>
@@ -412,7 +482,7 @@ export function KlondikeSolitaireComponent() {
                 <div
                   key={index}
                   className={`w-10 h-14 rounded ${
-                    focus?.target === 'foundation' && focus.index === index
+                    focus?.section === 'foundation' && focus.index === index
                       ? 'ring-2 ring-sky-500 ring-offset-1'
                       : ''
                   }`}
@@ -431,7 +501,7 @@ export function KlondikeSolitaireComponent() {
               <div
                 key={columnIndex}
                 className={`space-y-1 min-h-14 rounded ${
-                  focus?.target === 'column' && focus.index === columnIndex
+                  focus?.section === 'tableau' && focus.index === columnIndex
                     ? 'ring-2 ring-sky-500 ring-offset-1'
                     : ''
                 }`}

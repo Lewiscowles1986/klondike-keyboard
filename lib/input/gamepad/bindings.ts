@@ -13,15 +13,35 @@ export type GamepadInputSource =
 export type GamepadInputKey = string;
 
 /**
- * What a bound input does. Game events are the same events the keyboard emits;
- * focus movement and confirmation exist because a pad has no digit keys, so it
- * needs a cursor to walk across the columns and foundation piles (and then a
- * button to act on whatever it is pointing at).
+ * The three places a controller cursor can be. A pad has no digit keys, so it
+ * walks a cursor instead: within a section, or by jumping between sections.
+ */
+export type FocusSection = 'waste' | 'tableau' | 'foundation';
+
+export const FOCUS_SECTIONS: readonly FocusSection[] = ['waste', 'tableau', 'foundation'];
+
+/** How many stops each section has: one waste pile, seven columns, four piles. */
+export const FOCUS_SECTION_SIZES: Readonly<Record<FocusSection, number>> = {
+  waste: 1,
+  tableau: 7,
+  foundation: 4,
+};
+
+/**
+ * What a bound input does. Deliberately small: a player should learn "step,
+ * jump, commit", not one binding per move.
+ *
+ * - `game-event` drives the same events the keyboard emits;
+ * - `step-focus` moves within the current section (previous/next column);
+ * - `switch-section` jumps waste -> tableau -> foundation and back;
+ * - `activate` commits to whatever the cursor is on, and is *contextual* -
+ *   the game decides what it means, because that depends on what is in hand.
  */
 export type GamepadAction =
   | { kind: 'game-event'; event: GameEvent }
-  | { kind: 'move-focus'; target: 'column' | 'foundation'; delta: -1 | 1 }
-  | { kind: 'confirm' };
+  | { kind: 'step-focus'; delta: -1 | 1 }
+  | { kind: 'switch-section'; delta: -1 | 1 }
+  | { kind: 'activate' };
 
 export type GamepadBindings = Readonly<Record<GamepadInputKey, GamepadAction>>;
 
@@ -34,45 +54,39 @@ type GamepadActionDefinitionShape = {
 /**
  * Every bindable action, in the order the remap panel lists them.
  * Nothing is bound by default: a controller does whatever the player maps.
+ *
+ * Six verbs cover the whole game. Picking a card up, moving it, and sending it
+ * to a foundation are all `activate`; the game already knows which is which
+ * from what is in hand, so the pad does not have to ask.
  */
 export const GAMEPAD_ACTIONS = [
+  { id: 'activate', label: 'Act on focused pile (contextual)', action: { kind: 'activate' } },
+  {
+    id: 'focus-previous',
+    label: 'Focus: previous in section',
+    action: { kind: 'step-focus', delta: -1 },
+  },
+  {
+    id: 'focus-next',
+    label: 'Focus: next in section',
+    action: { kind: 'step-focus', delta: 1 },
+  },
+  {
+    id: 'section-previous',
+    label: 'Focus: jump to previous section',
+    action: { kind: 'switch-section', delta: -1 },
+  },
+  {
+    id: 'section-next',
+    label: 'Focus: jump to next section',
+    action: { kind: 'switch-section', delta: 1 },
+  },
   { id: 'draw', label: 'Draw card(s)', action: { kind: 'game-event', event: { type: 'draw' } } },
-  {
-    id: 'foundation',
-    label: 'Send selection to foundation',
-    action: { kind: 'game-event', event: { type: 'foundation' } },
-  },
-  {
-    id: 'select-waste',
-    label: 'Select waste card',
-    action: { kind: 'game-event', event: { type: 'select-waste' } },
-  },
   { id: 'cancel', label: 'Deselect', action: { kind: 'game-event', event: { type: 'cancel' } } },
   {
     id: 'new-game',
     label: 'New game',
     action: { kind: 'game-event', event: { type: 'new-game' } },
-  },
-  { id: 'confirm', label: 'Confirm focused pile', action: { kind: 'confirm' } },
-  {
-    id: 'next-column',
-    label: 'Focus: next column',
-    action: { kind: 'move-focus', target: 'column', delta: 1 },
-  },
-  {
-    id: 'previous-column',
-    label: 'Focus: previous column',
-    action: { kind: 'move-focus', target: 'column', delta: -1 },
-  },
-  {
-    id: 'next-foundation',
-    label: 'Focus: next foundation pile',
-    action: { kind: 'move-focus', target: 'foundation', delta: 1 },
-  },
-  {
-    id: 'previous-foundation',
-    label: 'Focus: previous foundation pile',
-    action: { kind: 'move-focus', target: 'foundation', delta: -1 },
   },
 ] as const satisfies readonly GamepadActionDefinitionShape[];
 
@@ -110,11 +124,11 @@ export function describeInput(key: GamepadInputKey): string {
 
 /**
  * Cursor movement is the only thing that repeats while held: a player expects
- * to hold a direction and see the selection travel, but a held Draw button
- * must not drain the deck.
+ * to hold a direction and see the cursor travel, but a held Draw or Act button
+ * must not drain the deck or fire twice.
  */
 export function isRepeatable(action: GamepadAction): boolean {
-  return action.kind === 'move-focus';
+  return action.kind === 'step-focus' || action.kind === 'switch-section';
 }
 
 export function sameAction(a: GamepadAction, b: GamepadAction): boolean {
@@ -129,11 +143,9 @@ export function sameAction(a: GamepadAction, b: GamepadAction): boolean {
     return true;
   }
 
-  if (a.kind === 'move-focus' && b.kind === 'move-focus') {
-    return a.target === b.target && a.delta === b.delta;
-  }
-
-  if (a.kind === 'confirm' && b.kind === 'confirm') return true;
+  if (a.kind === 'step-focus' && b.kind === 'step-focus') return a.delta === b.delta;
+  if (a.kind === 'switch-section' && b.kind === 'switch-section') return a.delta === b.delta;
+  if (a.kind === 'activate' && b.kind === 'activate') return true;
 
   return false;
 }
@@ -179,7 +191,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 type BoundableEventType = Exclude<
   GameEvent['type'],
-  'select-column' | 'select-card' | 'select-foundation'
+  'select-column' | 'select-card' | 'select-foundation' | 'activate'
 >;
 
 function isBoundableEventType(type: unknown): type is BoundableEventType {
@@ -192,12 +204,54 @@ function isBoundableEventType(type: unknown): type is BoundableEventType {
   );
 }
 
+/**
+ * Bindings saved by the earlier one-action-per-verb design.
+ *
+ * That design had nine actions and asked the player to learn the game twice.
+ * The mappings are not equivalent one-for-one, but they are close enough to
+ * translate rather than discard, so a player who already bound their pad keeps
+ * a working layout and only has to re-bind what genuinely moved.
+ */
+function migrateLegacyAction(kind: unknown, value: Record<string, unknown>): GamepadAction | null {
+  if (kind === 'confirm') return { kind: 'activate' };
+
+  if (kind === 'move-focus') {
+    // Column stepping maps straight onto section-local stepping. Foundation
+    // stepping has no equivalent now that sections are navigated wholesale, so
+    // those two bindings are dropped rather than guessed at.
+    if (value.target !== 'column') return null;
+    const delta = value.delta;
+    if (delta !== 1 && delta !== -1) return null;
+    return { kind: 'step-focus', delta };
+  }
+
+  return null;
+}
+
+/**
+ * Legacy game events that the contextual model absorbs.
+ *
+ * `foundation`, `select-waste` and `select-column` all became `activate` plus a
+ * cursor, so an old binding for them would otherwise vanish silently - and
+ * `foundation` was usually the player's main action button.
+ */
+function migrateLegacyEvent(type: unknown): GamepadAction | null {
+  if (type === 'foundation' || type === 'select-waste') return { kind: 'activate' };
+  return null;
+}
+
 function parseAction(value: unknown): GamepadAction | null {
   if (!isRecord(value)) return null;
+
+  const legacy = migrateLegacyAction(value.kind, value);
+  if (legacy) return legacy;
 
   if (value.kind === 'game-event') {
     const event = value.event;
     if (!isRecord(event)) return null;
+
+    const migratedEvent = migrateLegacyEvent(event.type);
+    if (migratedEvent) return migratedEvent;
 
     if (event.type === 'select-card') {
       const column = event.column;
@@ -229,13 +283,18 @@ function parseAction(value: unknown): GamepadAction | null {
     return { kind: 'game-event', event: { type: event.type } };
   }
 
-  if (value.kind === 'confirm') return { kind: 'confirm' };
+  if (value.kind === 'activate') return { kind: 'activate' };
 
-  if (value.kind === 'move-focus') {
-    const { target, delta } = value;
-    if (target !== 'column' && target !== 'foundation') return null;
+  if (value.kind === 'step-focus') {
+    const { delta } = value;
     if (delta !== 1 && delta !== -1) return null;
-    return { kind: 'move-focus', target, delta };
+    return { kind: 'step-focus', delta };
+  }
+
+  if (value.kind === 'switch-section') {
+    const { delta } = value;
+    if (delta !== 1 && delta !== -1) return null;
+    return { kind: 'switch-section', delta };
   }
 
   return null;

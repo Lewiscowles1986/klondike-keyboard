@@ -39,66 +39,70 @@ The board takes keyboard focus as soon as the page loads, so there is nothing to
 
 A connected controller can drive the game, but **nothing is bound by default**. Layouts
 differ between pads (and between people), so the board shows a remap panel: press
-**Bind** next to an action, then press the button or push the stick on the controller.
-Press `<Esc>` to cancel. Bindings are saved in `localStorage` and survive a reload.
-**Show mapping** prints the saved JSON, which can be copied, shared, or pasted back and
-loaded to reproduce a layout exactly.
+**Bind** next to an action, then press the button or push the stick. Press `<Esc>` to
+cancel. Bindings are saved in `localStorage` and survive a reload. **Show mapping**
+prints the saved JSON, which can be copied, shared, or pasted back and loaded to
+reproduce a layout exactly.
 
-Two actions exist only for a pad, because it has no digit keys:
+Six bindings play the whole game:
 
-- **Focus: next/previous column** and **Focus: next/previous foundation pile** move a
-  blue focus ring across the piles. Unlike the other actions these repeat while held, so
-  you can hold a direction to travel.
-- **Confirm focused pile** acts on whatever the ring is on, emitting the same
-  `select-column` / `select-foundation` event that `<1>`-`<7>` and `<Shift>+<1>`-`<4>` do.
+| Action | What it does |
+| --- | --- |
+| Act on focused pile | The one commit button. Its meaning is contextual (see below). |
+| Focus: previous / next in section | Steps the cursor: ♠ ♥ ♦ ♣ piles, or the seven columns. Repeats while held. |
+| Focus: jump to previous / next section | Jumps **waste → tableau → foundation**. Repeats while held. |
+| Draw card(s) | The deck. |
+| Deselect | Same as `<Esc>`. |
+| New game | Same as `<N>`. |
 
-Confirming before moving starts at the first column. Everything else binds directly to a
-game event, so a pad button behaves exactly like its key. Actions fire once per press
-even when held; only focus movement repeats.
+### One button, contextual meaning
 
-<!-- - `<>` Function -->
+A pad has no digit keys, so it walks a cursor instead. **Act** then means whatever the
+focused pile makes obvious - the game already knows which is which from what is in hand,
+so the pad does not have to ask:
 
-## Getting Started
+- nothing in hand, cursor on a pile → **pick it up** (waste top, the run in a column, the
+  top foundation card), exactly as that pile's key would;
+- a card in hand, cursor on **another column** → **move it there**;
+- a card in hand, cursor on **the pile it came from** → **send it to its foundation** (the
+  pad's `<F>`: press Act twice on the same pile);
+- a card in hand, cursor on **any foundation** → **send it**, since the destination pile is
+  chosen by suit and the cursor cannot mean "put it in this exact pile".
 
-### Setup
+This replaced an earlier design that bound one action per verb (separate select-waste,
+send-to-foundation, and confirm actions, plus four cursor actions). That worked, but it
+asked the player to learn the game twice and needed nine bindings to play. The contextual
+model needs six, and its Act button is the same idea as the mouse's double-click: one
+gesture whose meaning comes from the pile under the pointer.
 
-1. You must have [NodeJS](https://nodejs.org) installed. This requires NodeJS 22.12 or newer (Node 24 and later also work)
-2. You should have [Git](https://git-scm.org) installed.
-3. Git clone using `git clone https://github.com/LewisCowles1986/klondike-keyboard.git`
-4. Change directory into the cloned folder `cd klondike-keyboard`
-5. Install the dependencies using `npm ci`
+Note that picking a foundation card up and then pressing Act on it again *deselects* it,
+matching the existing "select the same foundation pile twice" keyboard behaviour; sending
+from a foundation is not a supported move.
 
+#### An Xbox layout
 
-### run the development server:
+The standard-mapping button indices, as verified on a real controller:
 
-```bash
-npm run dev
+```json
+{
+  "button:0": { "kind": "activate" },
+  "button:1": { "kind": "game-event", "event": { "type": "cancel" } },
+  "button:2": { "kind": "game-event", "event": { "type": "draw" } },
+  "button:4": { "kind": "step-focus", "delta": -1 },
+  "button:5": { "kind": "step-focus", "delta": 1 },
+  "button:6": { "kind": "switch-section", "delta": -1 },
+  "button:7": { "kind": "switch-section", "delta": 1 },
+  "button:8": { "kind": "game-event", "event": { "type": "new-game" } }
+}
 ```
 
-Open [http://localhost:5173/](http://localhost:5173/) with your browser to see the result.
+That is A to act, B to deselect, X to draw, LB/RB to step, LT/RT to jump sections, and
+Back for a new game. Paste it into **Show mapping** and press **Load mapping**.
 
-The app is served under the `/klondike-keyboard/` base path (matching GitHub Pages), so the
-dev server redirects `/` to `/klondike-keyboard/` automatically.
-
-### Developing
-
-You can start editing the app by modifying `src/App.tsx` and the components in `components/`. The page auto-updates as you edit the file.
-
-Keyboard handling lives in [`lib/input/`](./lib/input), separate from the
-game rules:
-
-- `keymap.ts` is the only place a key is bound to a game event.
-- `emitter.ts` and `game-events.ts` carry typed events (`draw`, `select-column`, ...) to
-  plain handler functions, so the game never reads a `KeyboardEvent` and could be driven
-  by a replay or a test instead.
-- `key-press-guard.ts` suppresses auto-repeat and keys left "down" by a lost `keyup`.
-- `pointer.ts` turns a click target into a game event, so pointing and pressing keys
-  cannot drift into two different rule sets.
-- `gamepad/` holds the controller support: `bindings.ts` (the bindable actions, their
-  persistence, and defensive parsing), `gamepad-tracker.ts` (turns sampled frames into
-  press edges and repeats; pure, so it is tested without a browser), and
-  `use-gamepad-input.ts` (the polling loop and the focus ring).
-- `use-keyboard-input.ts` and `use-game-events.ts` connect the input layer to React.
+Layouts saved by the earlier per-verb design are migrated on load rather than discarded:
+`foundation`, `select-waste` and `confirm` become `activate`, and column stepping becomes
+section-local stepping. The old foundation steppers are dropped, since jumping to the
+foundation section replaces them.
 
 ### Testing
 

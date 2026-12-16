@@ -31,7 +31,14 @@ const STARTING_DECK = TOTAL_CARDS - TABLEAU_CARDS;
 const board = (page: Page) => page.getByTestId('board');
 const deck = (page: Page) => page.getByTestId('deck');
 
-async function openGameWithPad(page: Page) {
+const PAD_BINDINGS_STORAGE_KEY = 'klondike-keyboard:gamepad-bindings';
+
+/**
+ * Installs the scriptable pad. Kept separate from navigation so a test can add
+ * other init scripts (such as pre-seeded bindings) first; Playwright runs init
+ * scripts in the order they were added, before any page script.
+ */
+async function installPad(page: Page) {
   await page.addInitScript(() => {
     const pressed = new Set<number>();
     const axes = [0, 0, 0, 0];
@@ -84,8 +91,37 @@ async function openGameWithPad(page: Page) {
     // once a frame has run (by which point the app has subscribed).
     requestAnimationFrame(() => window.dispatchEvent(new Event('gamepadconnected')));
   });
+}
 
+async function openGameWithPad(page: Page) {
+  await installPad(page);
   await page.goto('/');
+  await expect(board(page)).toBeVisible();
+  await expect(page.getByTestId('gamepad-status')).toContainText('Test Pad');
+}
+
+/**
+ * Opens the game with a pad and bindings already in storage.
+ *
+ * Bindings are seeded rather than clicked through the remap panel because
+ * these tests are about what a mapping *does*, not how it is entered (which
+ * the remapping tests cover). The shape is the same JSON the panel copies out,
+ * so this doubles as a check that a shared mapping reproduces a layout.
+ */
+async function openPadBindings(
+  page: Page,
+  bindings: Record<string, unknown>,
+  url = '/'
+) {
+  await installPad(page);
+  await page.addInitScript(
+    ([key, mapping]) => {
+      localStorage.setItem(key, mapping);
+    },
+    [PAD_BINDINGS_STORAGE_KEY, JSON.stringify(bindings)] as const
+  );
+
+  await page.goto(url);
   await expect(board(page)).toBeVisible();
   await expect(page.getByTestId('gamepad-status')).toContainText('Test Pad');
 }
@@ -280,10 +316,10 @@ test.describe('gamepad play', () => {
     await release(page, 0);
   });
 
-  test('focus moves across columns and confirm selects the column', async ({ page }) => {
+  test('the cursor steps across columns and act selects the column', async ({ page }) => {
     await openGameWithPad(page);
-    await bindButton(page, 'next-column', 9);
-    await bindButton(page, 'confirm', 1);
+    await bindButton(page, 'focus-next', 9);
+    await bindButton(page, 'activate', 1);
 
     await press(page, 9);
     await release(page, 9);
@@ -300,14 +336,14 @@ test.describe('gamepad play', () => {
 
     // Column 3 (index 2) dealt at least one face-up card, and selecting it
     // highlights the run.
-    await expect(
-      page.getByTestId('tableau-2').getByTestId('card').last()
-    ).toHaveClass(/border-yellow-400/);
+    await expect(page.getByTestId('tableau-2').getByTestId('card').last()).toHaveClass(
+      /border-yellow-400/
+    );
   });
 
-  test('focus wraps around the columns', async ({ page }) => {
+  test('the cursor wraps around the columns', async ({ page }) => {
     await openGameWithPad(page);
-    await bindButton(page, 'previous-column', 8);
+    await bindButton(page, 'focus-previous', 8);
 
     await press(page, 8);
     await release(page, 8);
@@ -318,14 +354,13 @@ test.describe('gamepad play', () => {
 
   test('a held direction repeats, so the cursor can travel', async ({ page }) => {
     await openGameWithPad(page);
-    await bindButton(page, 'next-column', 15);
+    await bindButton(page, 'focus-next', 15);
 
     // Longer than the repeat delay, so at least one repeat must have fired.
     await press(page, 15);
     await page.waitForTimeout(900);
     await release(page, 15);
 
-    // From column 0, repeats would land somewhere other than the first column.
     const focused = page.locator('[data-testid^="tableau-"].ring-sky-500');
     await expect(focused).toHaveCount(1);
     await expect(page.getByTestId('tableau-0')).not.toHaveClass(/ring-sky-500/);
@@ -335,11 +370,11 @@ test.describe('gamepad play', () => {
     page,
   }) => {
     await openGameWithPad(page);
-    await page.getByTestId('gamepad-bind-next-column').click();
+    await page.getByTestId('gamepad-bind-focus-next').click();
 
     // Pushing the stick is what the remap captures.
     await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0.9));
-    await expect(page.getByTestId('gamepad-binding-next-column')).toHaveText('Axis 0 →');
+    await expect(page.getByTestId('gamepad-binding-focus-next')).toHaveText('Axis 0 →');
 
     // Centre, then push again: the capture consumed the first press, so only a
     // fresh one should move the cursor.
@@ -349,6 +384,20 @@ test.describe('gamepad play', () => {
 
     await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0.9));
     await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+  });
+
+  test('a section jump lands on the waste, then the tableau', async ({ page }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'section-next', 5);
+
+    await press(page, 5);
+    await release(page, 5);
+    await expect(page.getByTestId('waste')).toHaveClass(/ring-sky-500/);
+
+    await press(page, 5);
+    await release(page, 5);
+    await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+    await expect(page.getByTestId('waste')).not.toHaveClass(/ring-sky-500/);
   });
 
   test('a held button does not stay stuck when the window loses focus', async ({ page }) => {
@@ -363,6 +412,247 @@ test.describe('gamepad play', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 
     await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+  });
+
+  test.describe('one button, contextual meaning', () => {
+    test('act picks up the focused column when nothing is in hand', async ({ page }) => {
+      // Seed 18 tops column 1 with A♣.
+      await openPadBindings(page, { 'button:0': { kind: 'activate' } }, '/?resumeSeed=18');
+
+      await press(page, 0);
+      await release(page, 0);
+
+      await expect(page.getByTestId('tableau-0').getByTestId('card').last()).toHaveClass(
+        /border-yellow-400/
+      );
+    });
+
+    test('act on the focused column again sends the card to its foundation', async ({ page }) => {
+      // The same button, pressed twice on the same pile: first pick up, then
+      // commit. This is the move that replaces a dedicated F binding.
+      await openPadBindings(page, { 'button:0': { kind: 'activate' } }, '/?resumeSeed=18');
+
+      await press(page, 0);
+      await release(page, 0);
+      await press(page, 0);
+      await release(page, 0);
+
+      await expect(page.getByTestId('foundation-3').getByTestId('card')).toHaveText('A♣');
+      await expect(page.getByTestId('tableau-0').getByTestId('card')).toHaveCount(0);
+    });
+
+    test('act on a different column moves the card in hand there', async ({ page }) => {
+      // Seed 17: 6♦ tops column 1 and 7♠ tops column 2, a legal placement.
+      await openPadBindings(
+        page,
+        {
+          'button:0': { kind: 'activate' },
+          'button:4': { kind: 'step-focus', delta: 1 },
+        },
+        '/?resumeSeed=17'
+      );
+
+      // Pick up column 1 (6♦), step to column 2 (7♠), commit.
+      await press(page, 0);
+      await release(page, 0);
+      await press(page, 4);
+      await release(page, 4);
+      await press(page, 0);
+      await release(page, 0);
+
+      await expect(page.getByTestId('tableau-1').getByTestId('card').last()).toHaveText('6♦');
+      await expect(page.getByTestId('tableau-0').getByTestId('card')).toHaveCount(0);
+    });
+
+    test('act on the waste picks up its top card when nothing is in hand', async ({ page }) => {
+      await openPadBindings(
+        page,
+        {
+          'button:0': { kind: 'activate' },
+          'button:2': { kind: 'game-event', event: { type: 'draw' } },
+          'button:6': { kind: 'switch-section', delta: 1 },
+        },
+        '/?resumeSeed=1'
+      );
+
+      await press(page, 2);
+      await release(page, 2);
+
+      // Focus starts in the tableau, so step round to the waste.
+      await press(page, 6);
+      await release(page, 6);
+      await expect(page.getByTestId('waste')).toHaveClass(/ring-sky-500/);
+
+      await press(page, 0);
+      await release(page, 0);
+
+      await expect(page.getByTestId('waste-card').getByTestId('card')).toHaveClass(
+        /border-yellow-400/
+      );
+    });
+
+    test('act again on the waste sends that card to its foundation', async ({ page }) => {
+      await openPadBindings(
+        page,
+        {
+          'button:0': { kind: 'activate' },
+          'button:2': { kind: 'game-event', event: { type: 'draw' } },
+          'button:6': { kind: 'switch-section', delta: 1 },
+        },
+        '/?resumeSeed=1'
+      );
+
+      await press(page, 2);
+      await release(page, 2);
+      await press(page, 6);
+      await release(page, 6);
+
+      await press(page, 0);
+      await release(page, 0);
+      await press(page, 0);
+      await release(page, 0);
+
+      // Seed 1 draws A♦, which belongs on the diamond foundation.
+      await expect(page.getByTestId('foundation-2').getByTestId('card')).toHaveText('A♦');
+      await expect(page.getByTestId('waste-card')).toHaveCount(0);
+    });
+
+    test('act on any foundation sends the card in hand, since suit picks the pile', async ({
+      page,
+    }) => {
+      await openPadBindings(
+        page,
+        {
+          'button:0': { kind: 'activate' },
+          'button:2': { kind: 'game-event', event: { type: 'draw' } },
+          'button:6': { kind: 'switch-section', delta: 1 },
+        },
+        '/?resumeSeed=1'
+      );
+
+      // Pick up the waste Ace, then jump past the tableau to the foundations.
+      await press(page, 2);
+      await release(page, 2);
+      await press(page, 6);
+      await release(page, 6);
+      await press(page, 0);
+      await release(page, 0);
+
+      await press(page, 6);
+      await release(page, 6);
+      await press(page, 6);
+      await release(page, 6);
+      await expect(page.getByTestId('foundation-0')).toHaveClass(/ring-sky-500/);
+
+      // The cursor is on the spade pile, but the Ace is a diamond, so it goes
+      // to the diamond foundation rather than the one being pointed at.
+      await press(page, 0);
+      await release(page, 0);
+
+      await expect(page.getByTestId('foundation-2').getByTestId('card')).toHaveText('A♦');
+      await expect(page.getByTestId('foundation-0').getByTestId('card')).toHaveCount(0);
+    });
+
+    test('act is inert when the focused pile has nothing to give', async ({ page }) => {
+      await openPadBindings(
+        page,
+        {
+          'button:0': { kind: 'activate' },
+          'button:6': { kind: 'switch-section', delta: 1 },
+        },
+        '/?resumeSeed=18'
+      );
+
+      // Seed 18 leaves the waste empty, so committing to it does nothing.
+      await press(page, 6);
+      await release(page, 6);
+      await expect(page.getByTestId('waste')).toHaveClass(/ring-sky-500/);
+
+      await press(page, 0);
+      await release(page, 0);
+
+      await expect(page.locator('[data-testid="card"].border-yellow-400')).toHaveCount(0);
+    });
+  });
+
+  test.describe('the documented Xbox layout', () => {
+    // Kept in sync with the README. If the indices here stop matching a real
+    // pad, the README is wrong and this fails first.
+    const XBOX_LAYOUT = {
+      'button:0': { kind: 'activate' },
+      'button:1': { kind: 'game-event', event: { type: 'cancel' } },
+      'button:2': { kind: 'game-event', event: { type: 'draw' } },
+      'button:4': { kind: 'step-focus', delta: -1 },
+      'button:5': { kind: 'step-focus', delta: 1 },
+      'button:6': { kind: 'switch-section', delta: -1 },
+      'button:7': { kind: 'switch-section', delta: 1 },
+      'button:8': { kind: 'game-event', event: { type: 'new-game' } },
+    };
+
+    test('loads as documented and plays a full pickup-and-move', async ({ page }) => {
+      // Seed 17: 6♦ tops column 1, 7♠ tops column 2.
+      await openPadBindings(page, XBOX_LAYOUT, '/?resumeSeed=17');
+
+      // X draws, A picks up the focused column, RB steps, A moves it.
+      await press(page, 2);
+      await release(page, 2);
+      await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+
+      await press(page, 0);
+      await release(page, 0);
+      await expect(page.getByTestId('tableau-0').getByTestId('card').last()).toHaveClass(
+        /border-yellow-400/
+      );
+
+      await press(page, 5);
+      await release(page, 5);
+      await press(page, 0);
+      await release(page, 0);
+
+      await expect(page.getByTestId('tableau-1').getByTestId('card').last()).toHaveText('6♦');
+    });
+
+    test('Back deals a new game and B deselects', async ({ page }) => {
+      await openPadBindings(page, XBOX_LAYOUT, '/');
+
+      await press(page, 2);
+      await release(page, 2);
+      await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+
+      await press(page, 8);
+      await release(page, 8);
+      await expect(deck(page)).toHaveText(String(STARTING_DECK));
+
+      await press(page, 0);
+      await release(page, 0);
+      await press(page, 1);
+      await release(page, 1);
+      await expect(page.locator('[data-testid="card"].border-yellow-400')).toHaveCount(0);
+    });
+
+    test('LT/RT jump sections without needing a separate foundation stepper', async ({
+      page,
+    }) => {
+      await openPadBindings(page, XBOX_LAYOUT, '/');
+
+      // RT from nothing lands on the waste, then the tableau, then the piles.
+      await press(page, 7);
+      await release(page, 7);
+      await expect(page.getByTestId('waste')).toHaveClass(/ring-sky-500/);
+
+      await press(page, 7);
+      await release(page, 7);
+      await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+
+      await press(page, 7);
+      await release(page, 7);
+      await expect(page.getByTestId('foundation-0')).toHaveClass(/ring-sky-500/);
+
+      // LB steps back to the tableau at its first stop.
+      await press(page, 6);
+      await release(page, 6);
+      await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+    });
   });
 
   test('a disconnected pad is reported and its buttons stop acting', async ({ page }) => {
