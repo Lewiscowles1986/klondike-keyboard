@@ -31,6 +31,7 @@ const STARTING_DECK = TOTAL_CARDS - TABLEAU_CARDS;
 const board = (page: Page) => page.getByTestId('board');
 const deck = (page: Page) => page.getByTestId('deck');
 
+const XBOX_PAD = 'Xbox Wireless Controller (STANDARD GAMEPAD)';
 const PAD_BINDINGS_STORAGE_PREFIX = 'klondike-keyboard:gamepad-bindings:';
 
 /**
@@ -181,6 +182,16 @@ async function holdFrames(page: Page, count = HOLD_FRAMES) {
     count
   );
 }
+
+/**
+ * The element that carries the visible focus ring for a tableau column.
+ *
+ * The ring deliberately sits on an inner wrapper sized to the cards, not on the
+ * column: the column is a full-height drop target, so ringing it drew a tall
+ * box around empty space. Tests assert against the marker the player sees.
+ */
+const focusedColumn = (page: Page) =>
+  page.locator('[data-testid^="tableau-run-"].ring-sky-500');
 
 /** Holds a button down long enough for the app to be certain to see it. */
 async function press(page: Page, index: number) {
@@ -390,13 +401,13 @@ test.describe('gamepad play', () => {
 
     await press(page, 9);
     await release(page, 9);
-    await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+    await expect(page.getByTestId('tableau-run-0')).toHaveClass(/ring-sky-500/);
 
     await press(page, 9);
     await release(page, 9);
     await press(page, 9);
     await release(page, 9);
-    await expect(page.getByTestId('tableau-2')).toHaveClass(/ring-sky-500/);
+    await expect(page.getByTestId('tableau-run-2')).toHaveClass(/ring-sky-500/);
 
     await press(page, 1);
     await release(page, 1);
@@ -417,7 +428,7 @@ test.describe('gamepad play', () => {
 
     // A pad that has never been used starts at the first column, whichever
     // direction is pressed.
-    await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+    await expect(page.getByTestId('tableau-run-0')).toHaveClass(/ring-sky-500/);
   });
 
   test('stepping past the last column continues into the foundations', async ({ page }) => {
@@ -429,12 +440,71 @@ test.describe('gamepad play', () => {
       await press(page, 9);
       await release(page, 9);
     }
-    await expect(page.getByTestId('tableau-6')).toHaveClass(/ring-sky-500/);
+    await expect(page.getByTestId('tableau-run-6')).toHaveClass(/ring-sky-500/);
 
     await press(page, 9);
     await release(page, 9);
     await expect(page.getByTestId('foundation-0')).toHaveClass(/ring-sky-500/);
-    await expect(page.getByTestId('tableau-6')).not.toHaveClass(/ring-sky-500/);
+    await expect(page.getByTestId('tableau-run-6')).not.toHaveClass(/ring-sky-500/);
+  });
+
+  test('the focus ring hugs the cards rather than the whole tall column', async ({ page }) => {
+    // The column is a full-height drop target, so ringing it drew a tall box
+    // around empty space. The visible ring now sits on a card-sized wrapper.
+    await openGameWithPad(page);
+    await bindButton(page, 'focus-next', 9);
+
+    await press(page, 9);
+    await release(page, 9);
+
+    // Wait for the ring to exist before measuring, or the boxes can be read
+    // from the frame before the focus re-render landed.
+    await expect(page.getByTestId('tableau-run-0')).toHaveClass(/ring-sky-500/);
+
+    const column = await page.getByTestId('tableau-0').boundingBox();
+    const ring = await page.getByTestId('tableau-run-0').boundingBox();
+    if (!column || !ring) throw new Error('expected both boxes to exist');
+
+    // A column is roughly one card wide but stretches the height of the grid.
+    expect(ring.width).toBeLessThan(column.width);
+    expect(ring.height).toBeLessThan(column.height);
+
+    // And the drop target is untouched: clicking well below the cards still
+    // picks the column up, so dropping cards there keeps working. Asserted
+    // behaviourally rather than by hit-testing, which varies with viewport.
+    // The table is taller than the viewport and the page may already be
+    // scrolled, so the columns are put on screen before clicking: a box read
+    // while off-screen gives coordinates outside it, and the click misses.
+    await page.getByTestId('tableau').scrollIntoViewIfNeeded();
+
+    const grid = await page.getByTestId('tableau').boundingBox();
+    const moved = await page.getByTestId('tableau-0').boundingBox();
+    if (!grid || !moved) throw new Error('expected both boxes after scrolling');
+
+    // Measured again after scrolling, so the coordinates are on screen.
+    const clickY = Math.min(moved.y + ring.height + 40, grid.y + grid.height - 8);
+    await page.mouse.click(moved.x + moved.width / 2, clickY);
+
+    await expect(page.getByTestId('tableau-0').getByTestId('card').last()).toHaveClass(
+      /border-yellow-400/
+    );
+  });
+
+  test('the focus ring still shows on a column that has been emptied', async ({ page }) => {
+    // With no cards the wrapper would collapse to nothing, losing the marker.
+    await openWithDefaultPad(page, XBOX_PAD, '/?resumeSeed=18');
+
+    // The first press lands on column 1; send its lone Ace to the foundation.
+    await press(page, 0);
+    await release(page, 0);
+    await press(page, 0);
+    await release(page, 0);
+    await expect(page.getByTestId('tableau-0').getByTestId('card')).toHaveCount(0);
+
+    const ring = await page.getByTestId('tableau-run-0').boundingBox();
+    if (!ring) throw new Error('expected a ring box');
+    expect(ring.width).toBeGreaterThan(0);
+    expect(ring.height).toBeGreaterThan(0);
   });
 
   test('walking the ring backwards reaches the waste and then the foundations', async ({
@@ -448,7 +518,7 @@ test.describe('gamepad play', () => {
     // From the first column: one step back is the waste.
     await press(page, 8);
     await release(page, 8);
-    await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+    await expect(page.getByTestId('tableau-run-0')).toHaveClass(/ring-sky-500/);
 
     await press(page, 8);
     await release(page, 8);
@@ -469,9 +539,8 @@ test.describe('gamepad play', () => {
     await page.waitForTimeout(900);
     await release(page, 15);
 
-    const focused = page.locator('[data-testid^="tableau-"].ring-sky-500');
-    await expect(focused).toHaveCount(1);
-    await expect(page.getByTestId('tableau-0')).not.toHaveClass(/ring-sky-500/);
+    await expect(focusedColumn(page)).toHaveCount(1);
+    await expect(page.getByTestId('tableau-run-0')).not.toHaveClass(/ring-sky-500/);
   });
 
   test('a stick direction bound to focus acts when pushed past the threshold', async ({
@@ -490,11 +559,11 @@ test.describe('gamepad play', () => {
     // fresh one should move the cursor.
     await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0));
     await holdFrames(page);
-    await expect(page.getByTestId('tableau-0')).not.toHaveClass(/ring-sky-500/);
+    await expect(page.getByTestId('tableau-run-0')).not.toHaveClass(/ring-sky-500/);
 
     await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0.9));
     await holdFrames(page);
-    await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+    await expect(page.getByTestId('tableau-run-0')).toHaveClass(/ring-sky-500/);
     await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0));
   });
 
@@ -508,7 +577,7 @@ test.describe('gamepad play', () => {
 
     await press(page, 5);
     await release(page, 5);
-    await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+    await expect(page.getByTestId('tableau-run-0')).toHaveClass(/ring-sky-500/);
     await expect(page.getByTestId('waste')).not.toHaveClass(/ring-sky-500/);
   });
 
@@ -936,7 +1005,7 @@ test.describe('gamepad play', () => {
 
       await press(page, 7);
       await release(page, 7);
-      await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+      await expect(page.getByTestId('tableau-run-0')).toHaveClass(/ring-sky-500/);
 
       await press(page, 7);
       await release(page, 7);
@@ -946,7 +1015,7 @@ test.describe('gamepad play', () => {
       // is travelling backwards.
       await press(page, 6);
       await release(page, 6);
-      await expect(page.getByTestId('tableau-6')).toHaveClass(/ring-sky-500/);
+      await expect(page.getByTestId('tableau-run-6')).toHaveClass(/ring-sky-500/);
       await expect(page.getByTestId('waste')).not.toHaveClass(/ring-sky-500/);
     });
   });
@@ -1049,7 +1118,7 @@ test.describe('shipped pad profiles', () => {
       // A cold pad starts on column 1, whichever direction is pressed.
       await press(page, 4);
       await release(page, 4);
-      await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+      await expect(page.getByTestId('tableau-run-0')).toHaveClass(/ring-sky-500/);
 
       // One step back reaches the waste, and the next the last foundation pile.
       await press(page, 4);
@@ -1067,7 +1136,7 @@ test.describe('shipped pad profiles', () => {
 
       await press(page, 5);
       await release(page, 5);
-      await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+      await expect(page.getByTestId('tableau-run-0')).toHaveClass(/ring-sky-500/);
     });
 
     test('matches on the name when the platform does not report ids', async ({ page }) => {
@@ -1143,18 +1212,18 @@ test.describe('shipped pad profiles', () => {
 
       // Axis 0 is the d-pad's left/right: step along the ring.
       await pushAxis(page, 0, -0.9);
-      await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+      await expect(page.getByTestId('tableau-run-0')).toHaveClass(/ring-sky-500/);
 
       // Axis 1 jumps sections; on this adapter negative is forward, so from
       // the tableau it lands on the first foundation pile.
       await pushAxis(page, 1, -0.9);
       await expect(page.getByTestId('foundation-0')).toHaveClass(/ring-sky-500/);
-      await expect(page.getByTestId('tableau-0')).not.toHaveClass(/ring-sky-500/);
+      await expect(page.getByTestId('tableau-run-0')).not.toHaveClass(/ring-sky-500/);
 
       // ...and positive goes backwards, entering the tableau from its far end
       // because that is where stepping back would have arrived.
       await pushAxis(page, 1, 0.9);
-      await expect(page.getByTestId('tableau-6')).toHaveClass(/ring-sky-500/);
+      await expect(page.getByTestId('tableau-run-6')).toHaveClass(/ring-sky-500/);
     });
 
     test('offers the choice even when a mapping is already saved', async ({ page }) => {
@@ -1313,14 +1382,14 @@ test.describe('shipped pad profiles', () => {
 
       // Axis 0 steps: from column 1 back to the waste.
       await pushAxis(page, 0, -0.9);
-      await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+      await expect(page.getByTestId('tableau-run-0')).toHaveClass(/ring-sky-500/);
 
       await pushAxis(page, 0, -0.9);
       await expect(page.getByTestId('waste')).toHaveClass(/ring-sky-500/);
 
       // Axis 1 jumps: forward from the waste is the tableau.
       await pushAxis(page, 1, 0.9);
-      await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+      await expect(page.getByTestId('tableau-run-0')).toHaveClass(/ring-sky-500/);
     });
   });
 

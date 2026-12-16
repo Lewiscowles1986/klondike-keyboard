@@ -519,32 +519,43 @@ export function KlondikeSolitaireComponent() {
             {tableau.map((column, columnIndex) => (
               <div
                 key={columnIndex}
-                className={`space-y-1 min-h-14 rounded ${
-                  focus?.section === 'tableau' && focus.index === columnIndex
-                    ? 'ring-2 ring-sky-500 ring-offset-1'
-                    : ''
-                }`}
+                // The column stays a full-height drop target. The focus marker is
+                // drawn by the inner wrapper, which is sized to the cards, so the
+                // ring hugs them instead of outlining the whole tall drop area.
+                className="min-h-14"
                 data-testid={`tableau-${columnIndex}`}
                 onClick={clickTarget({ kind: 'tableau', column: columnIndex, cardIndex: null, faceUp: false })}
               >
-                {column.map((card, cardIndex) => (
-                  <div key={cardIndex}>
-                    {renderCard(
-                      card,
-                      selectedColumn === columnIndex && selectedCards.includes(card),
-                      clickTarget({
-                        kind: 'tableau',
-                        column: columnIndex,
-                        cardIndex,
-                        faceUp: card.faceUp,
-                      }),
-                      clickTarget(
-                        { kind: 'tableau', column: columnIndex, cardIndex, faceUp: card.faceUp },
-                        { doubleClick: true }
-                      )
-                    )}
-                  </div>
-                ))}
+                <div
+                  // `w-fit` hugs whatever cards are there; the minimum keeps an
+                  // empty column card-sized so the focus ring cannot collapse to
+                  // nothing. No padding or border, so nothing can shift layout.
+                  className={`w-fit min-h-14 min-w-10 space-y-1 rounded-sm ${
+                    focus?.section === 'tableau' && focus.index === columnIndex
+                      ? 'ring-1 ring-sky-500'
+                      : ''
+                  }`}
+                  data-testid={`tableau-run-${columnIndex}`}
+                >
+                  {column.map((card, cardIndex) => (
+                    <div key={cardIndex}>
+                      {renderCard(
+                        card,
+                        selectedColumn === columnIndex && selectedCards.includes(card),
+                        clickTarget({
+                          kind: 'tableau',
+                          column: columnIndex,
+                          cardIndex,
+                          faceUp: card.faceUp,
+                        }),
+                        clickTarget(
+                          { kind: 'tableau', column: columnIndex, cardIndex, faceUp: card.faceUp },
+                          { doubleClick: true }
+                        )
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             ))}
             {gameWon && (
