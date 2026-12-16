@@ -202,6 +202,39 @@ Layouts saved by the earlier per-verb design are migrated on load rather than di
 section-local stepping. The old foundation steppers are dropped, since jumping to the
 foundation section replaces them.
 
+### Installable app and offline play
+
+The site is a PWA. It installs to a home screen and, after one visit, plays with no
+network at all.
+
+- `public/site.webmanifest` declares the name, theme, standalone display, and the icon
+  set. Icons come from `public/icon-*.png`; the `maskable` pair is padded so Android's
+  shape mask cannot crop the artwork. The manifest deliberately omits `id`, so the
+  production site and each PR preview are separate installable apps.
+- `sw/sw-template.js` is the service worker. The build substitutes the real precache
+  list (hashed bundle, stylesheet, shell, manifest, icons) and a hash of it, which
+  becomes the cache name and retires old caches on activate.
+- `src/register-service-worker.ts` registers it, production only: in development it
+  would cache the dev module graph and serve stale code.
+
+Caching is network-first for navigations, so a new deployment is picked up, and
+cache-first for same-origin assets, whose hashed filenames make them immutable. The
+social preview is excluded from the precache: crawlers need it, players never see it.
+
+One subtlety is load-bearing. Vite serves assets with `Vary: Origin`, and the built HTML
+requests the script with `crossorigin`, so the parser's request carries an `Origin`
+header while the precached copy does not. Honouring `Vary` makes a file that *is* cached
+look absent, and the game fails offline with every asset present. Both `caches.match`
+calls therefore pass `ignoreVary: true`, and there is a test pinning it.
+
+### Social preview
+
+`public/social-preview.png` (1280x640) is used for `og:image` and `twitter:image`. The
+tags need an absolute URL, which no relative path can provide, so
+`vite.config.mts` substitutes one at build time: `VITE_SITE_URL` defaults to
+`https://lewiscowles1986.github.io` and the base path is appended. The preview workflow
+sets it explicitly so PR cards point at the preview.
+
 ### Testing
 
 ```bash

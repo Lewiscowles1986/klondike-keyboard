@@ -51,7 +51,9 @@ jobs:
           SLUG="$(printf '%s' "$BRANCH" \
             | tr '[:upper:]' '[:lower:]' \
             | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
-          VITE_BASE=/klondike-keyboard/pr-${SLUG}/ npm run build
+          VITE_BASE=/klondike-keyboard/pr-${SLUG}/ \
+            VITE_SITE_URL=https://lewiscowles1986.github.io \
+            npm run build
           cp -r dist site/pr-${SLUG}
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5

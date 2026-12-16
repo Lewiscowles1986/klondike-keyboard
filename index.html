@@ -3,12 +3,50 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Klondike Keyboard</title>
     <meta
       name="description"
-      content="An AI Adventure into one-shotting Klondike. Not only did AI fail to one-shot, it needed a lot of heavy lifting to get this far. But I've enjoyed makng this."
+      content="Klondike solitaire you can play with a keyboard, a gamepad, or an arcade stick. Works offline once loaded."
     />
+
+    <!-- The colour the browser tints its UI with, matching the artwork. -->
+    <meta name="theme-color" content="#052e1a" />
+    <!-- Ask iOS to install as a standalone app rather than a bookmark. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Klondike" />
+
+    <!--
+      Open Graph and Twitter cards. `%SOCIAL_IMAGE%` is replaced at build time
+      with an absolute URL, because preview crawlers require one and cannot
+      resolve a relative path.
+    -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Klondike Keyboard" />
+    <meta property="og:title" content="Klondike Keyboard - solitaire with alternative inputs" />
+    <meta
+      property="og:description"
+      content="Play Klondike solitaire with a keyboard, an Xbox or SNES gamepad, or an arcade stick. Works offline."
+    />
+    <meta property="og:image" content="%SOCIAL_IMAGE%" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta
+      property="og:image:alt"
+      content="Klondike Keyboard artwork showing a keyboard, gamepads and an arcade stick around a solitaire table."
+    />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Klondike Keyboard - solitaire with alternative inputs" />
+    <meta
+      name="twitter:description"
+      content="Play Klondike solitaire with a keyboard, an Xbox or SNES gamepad, or an arcade stick. Works offline."
+    />
+    <meta name="twitter:image" content="%SOCIAL_IMAGE%" />
   </head>
   <body>
     <div id="root"></div>

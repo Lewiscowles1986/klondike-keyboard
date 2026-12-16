@@ -7,6 +7,20 @@ import globals from 'globals';
 
 export default tseslint.config(
   {
+    // The service worker template is not a module: it is a classic script with
+    // build-time placeholders, and `self` is its global. It is also not part of
+    // any bundle, so it is linted only as plain JavaScript.
+    files: ['sw/**/*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.serviceworker,
+        // Replaced by the build before the file is ever served.
+        __PRECACHE__: 'readonly',
+        __SHELL__: 'readonly',
+      },
+    },
+  },
+  {
     ignores: [
       'dist/',
       'coverage/',
