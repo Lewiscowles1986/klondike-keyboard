@@ -37,12 +37,13 @@ The board takes keyboard focus as soon as the page loads, so there is nothing to
 
 ### Gamepad
 
-A connected controller can drive the game, but **nothing is bound by default**. Layouts
-differ between pads (and between people), so the board shows a remap panel: press
-**Bind** next to an action, then press the button or push the stick. Press `<Esc>` to
-cancel. Bindings are saved in `localStorage` and survive a reload. **Show mapping**
-prints the saved JSON, which can be copied, shared, or pasted back and loaded to
-reproduce a layout exactly.
+A connected controller can drive the game. An **Xbox Wireless Controller** is bound
+automatically, so it is playable the moment it connects; every other pad starts unbound,
+because layouts differ between pads (and between people). The board shows a remap panel
+either way: press **Bind** next to an action, then press the button or push the stick.
+Press `<Esc>` to cancel. Bindings are saved in `localStorage` and survive a reload.
+**Show mapping** prints the saved JSON, which can be copied, shared, or pasted back and
+loaded to reproduce a layout exactly.
 
 Six bindings play the whole game:
 
@@ -79,6 +80,26 @@ Note that picking a foundation card up and then pressing Act on it again *desele
 matching the existing "select the same foundation pile twice" keyboard behaviour; sending
 from a foundation is not a supported move.
 
+#### Shipped defaults
+
+The profile is keyed on the pad's reported name, ignoring the hardware ids Chrome appends,
+so `Xbox Wireless Controller (STANDARD GAMEPAD)` and
+`Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)` are the same pad.
+Matching happens per connected pad, so plugging in an Xbox pad applies the Xbox layout and
+any other controller stays unbound.
+
+Shipped defaults are only ever a starting point:
+
+- a saved mapping always wins, so your own layout is never overwritten;
+- the first edit - including **Clear all** - saves a mapping and retires the defaults
+  permanently, because a stored empty mapping means "I chose to bind nothing";
+- the panel says when defaults are in use, so it is never ambiguous whose layout is live.
+
+Binding resolution happens against the pads reported in the current frame. That matters
+because a pad is invisible to the page until it is first used: resolving from rendered
+state would swallow the very first press, which is exactly the press a player expects to
+draw a card.
+
 #### An Xbox layout
 
 The standard-mapping button indices, as verified on a real controller:
@@ -92,12 +113,14 @@ The standard-mapping button indices, as verified on a real controller:
   "button:5": { "kind": "step-focus", "delta": 1 },
   "button:6": { "kind": "switch-section", "delta": -1 },
   "button:7": { "kind": "switch-section", "delta": 1 },
-  "button:8": { "kind": "game-event", "event": { "type": "new-game" } }
+  "button:9": { "kind": "game-event", "event": { "type": "new-game" } }
 }
 ```
 
 That is A to act, B to deselect, X to draw, LB/RB to step, LT/RT to jump sections, and
-Back for a new game. Paste it into **Show mapping** and press **Load mapping**.
+Back for a new game - the same layout the Xbox profile applies automatically. To use it on
+another pad, or to restore it after customising, paste it into **Show mapping** and press
+**Load mapping**.
 
 Layouts saved by the earlier per-verb design are migrated on load rather than discarded:
 `foundation`, `select-waste` and `confirm` become `activate`, and column stepping becomes

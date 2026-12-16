@@ -38,15 +38,15 @@ const PAD_BINDINGS_STORAGE_KEY = 'klondike-keyboard:gamepad-bindings';
  * other init scripts (such as pre-seeded bindings) first; Playwright runs init
  * scripts in the order they were added, before any page script.
  */
-async function installPad(page: Page) {
-  await page.addInitScript(() => {
+async function installPad(page: Page, padId = 'Test Pad (STANDARD GAMEPAD)') {
+  await page.addInitScript((id) => {
     const pressed = new Set<number>();
     const axes = [0, 0, 0, 0];
     let connected = true;
 
     const pad = {
       index: 0,
-      id: 'Test Pad (STANDARD GAMEPAD)',
+      id,
       mapping: 'standard',
       get connected() {
         return connected;
@@ -90,7 +90,7 @@ async function installPad(page: Page) {
     // Chrome only reports a pad after the first button press, so announce it
     // once a frame has run (by which point the app has subscribed).
     requestAnimationFrame(() => window.dispatchEvent(new Event('gamepadconnected')));
-  });
+  }, padId);
 }
 
 async function openGameWithPad(page: Page) {
@@ -123,7 +123,15 @@ async function openPadBindings(
 
   await page.goto(url);
   await expect(board(page)).toBeVisible();
-  await expect(page.getByTestId('gamepad-status')).toContainText('Test Pad');
+}
+
+/**
+ * Opens the game with a pad and no stored mapping, so shipped defaults apply.
+ */
+async function openWithDefaultPad(page: Page, padId: string, url = '/') {
+  await installPad(page, padId);
+  await page.goto(url);
+  await expect(board(page)).toBeVisible();
 }
 
 /**
@@ -666,6 +674,111 @@ test.describe('gamepad play', () => {
     });
 
     await expect(page.getByTestId('gamepad-status')).toContainText('No controller detected');
+  });
+});
+
+test.describe('shipped pad profiles', () => {
+  const XBOX = 'Xbox Wireless Controller (STANDARD GAMEPAD)';
+
+  test('an Xbox pad is playable without configuring anything', async ({ page }) => {
+    // Seed 17: 6♦ tops column 1, 7♠ tops column 2.
+    await openWithDefaultPad(page, XBOX, '/?resumeSeed=17');
+
+    await expect(page.getByTestId('gamepad-profile')).toContainText('Xbox Wireless Controller');
+    await expect(page.getByTestId('gamepad-binding-activate')).toHaveText('Button 0');
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Button 2');
+    await expect(page.getByTestId('gamepad-binding-new-game')).toHaveText('Button 9');
+
+    // The documented layout works immediately: X draws.
+    await press(page, 2);
+    await release(page, 2);
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+
+    // A picks up the first column, RB steps, A moves it onto the second.
+    await press(page, 0);
+    await release(page, 0);
+    await press(page, 5);
+    await release(page, 5);
+    await press(page, 0);
+    await release(page, 0);
+    await expect(page.getByTestId('tableau-1').getByTestId('card').last()).toHaveText('6♦');
+  });
+
+  test('the very first press on a cold pad acts, rather than being swallowed', async ({
+    page,
+  }) => {
+    // A pad is invisible to the page until it has been used, so the first
+    // press is also the first time the bindings can be resolved. It must draw.
+    await openWithDefaultPad(page, XBOX);
+
+    await press(page, 2);
+    await release(page, 2);
+
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+  });
+
+  test('any other pad stays unbound', async ({ page }) => {
+    await openWithDefaultPad(page, 'Sony DualSense (STANDARD GAMEPAD)');
+
+    await expect(page.getByTestId('gamepad-profile')).toHaveCount(0);
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Unbound');
+
+    await press(page, 2);
+    await release(page, 2);
+    await expect(deck(page)).toHaveText(String(STARTING_DECK));
+  });
+
+  test('matches the Xbox pad when Chrome appends its hardware ids', async ({ page }) => {
+    await openWithDefaultPad(
+      page,
+      'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'
+    );
+
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Button 2');
+  });
+
+  test('a saved mapping wins over the shipped profile', async ({ page }) => {
+    // The player bound draw to a different button earlier; that must survive.
+    await openPadBindings(
+      page,
+      { 'button:6': { kind: 'game-event', event: { type: 'draw' } } },
+      '/'
+    );
+
+    await expect(page.getByTestId('gamepad-profile')).toHaveCount(0);
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Button 6');
+
+    await press(page, 2);
+    await release(page, 2);
+    await expect(deck(page)).toHaveText(String(STARTING_DECK));
+  });
+
+  test('rebinding replaces the defaults rather than adding to them', async ({ page }) => {
+    await openWithDefaultPad(page, XBOX);
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Button 2');
+
+    await page.getByRole('button', { name: /Unbind Button 2/ }).click();
+
+    // The profile notice goes away and the edit is now the player's mapping.
+    await expect(page.getByTestId('gamepad-profile')).toHaveCount(0);
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Unbound');
+
+    await page.reload();
+    await expect(board(page)).toBeVisible();
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Unbound');
+  });
+
+  test('clearing all bindings is not undone by the profile on reload', async ({ page }) => {
+    await openWithDefaultPad(page, XBOX);
+
+    await page.getByTestId('gamepad-clear').click();
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Unbound');
+
+    await page.reload();
+    await expect(board(page)).toBeVisible();
+
+    await expect(page.getByTestId('gamepad-profile')).toHaveCount(0);
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Unbound');
   });
 });
 

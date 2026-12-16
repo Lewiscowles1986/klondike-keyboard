@@ -4,6 +4,10 @@ import {
   describeInput,
   FOCUS_SECTIONS,
   FOCUS_SECTION_SIZES,
+  GAMEPAD_BINDINGS_STORAGE_KEY,
+  hasStoredBindings,
+  profileForPadId,
+  resolveBindings,
   GAMEPAD_ACTIONS,
   inputKey,
   inputsForAction,
@@ -182,6 +186,35 @@ describe('bindings', () => {
     expect(() => saveGamepadBindings(hostile, {})).not.toThrow();
   });
 
+  it('distinguishes "never configured" from "deliberately cleared"', () => {
+    const store = new Map<string, string>();
+    const storage = {
+      length: 0,
+      clear: () => store.clear(),
+      key: (index: number) => [...store.keys()][index] ?? null,
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+      removeItem: (key: string) => void store.delete(key),
+    } satisfies Storage;
+
+    expect(hasStoredBindings(storage)).toBe(false);
+
+    // What "Clear all" writes: an empty mapping, not a missing key.
+    storage.setItem(GAMEPAD_BINDINGS_STORAGE_KEY, '{}');
+
+    expect(hasStoredBindings(storage)).toBe(true);
+  });
+
+  it('reports no stored mapping when storage throws', () => {
+    const hostile = {
+      getItem: () => {
+        throw new Error('denied');
+      },
+    } as unknown as Storage;
+
+    expect(hasStoredBindings(hostile)).toBe(false);
+  });
+
   it('persists and reloads through storage', () => {
     const store = new Map<string, string>();
     const storage = {
@@ -218,6 +251,75 @@ describe('bindings', () => {
     // them, which is what keeps `activate` able to reach every move.
     expect(FOCUS_SECTIONS).toEqual(['waste', 'tableau', 'foundation']);
     expect(FOCUS_SECTION_SIZES).toEqual({ waste: 1, tableau: 7, foundation: 4 });
+  });
+});
+
+describe('pad profiles', () => {
+  const XBOX = 'Xbox Wireless Controller (STANDARD GAMEPAD)';
+
+  it('matches the Xbox pad regardless of Chrome appending hardware ids', () => {
+    // Chrome's suffix differs between machines for the same controller.
+    expect(
+      profileForPadId('Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)')
+        ?.label
+    ).toBe('Xbox Wireless Controller');
+    expect(profileForPadId(XBOX)?.label).toBe('Xbox Wireless Controller');
+    expect(profileForPadId(`  ${XBOX.toUpperCase()}  `)?.label).toBe('Xbox Wireless Controller');
+  });
+
+  it('has no profile for any other pad, so they stay unbound', () => {
+    expect(profileForPadId('Sony DualSense (STANDARD GAMEPAD)')).toBeNull();
+    expect(profileForPadId('Nintendo Switch Pro Controller')).toBeNull();
+    expect(profileForPadId('')).toBeNull();
+    expect(profileForPadId(null)).toBeNull();
+  });
+
+  it('ships the verified Xbox layout', () => {
+    const profile = profileForPadId(XBOX);
+    expect(profile?.bindings).toEqual({
+      'button:0': { kind: 'activate' },
+      'button:1': { kind: 'game-event', event: { type: 'cancel' } },
+      'button:2': { kind: 'game-event', event: { type: 'draw' } },
+      'button:4': { kind: 'step-focus', delta: -1 },
+      'button:5': { kind: 'step-focus', delta: 1 },
+      'button:6': { kind: 'switch-section', delta: -1 },
+      'button:7': { kind: 'switch-section', delta: 1 },
+      'button:9': { kind: 'game-event', event: { type: 'new-game' } },
+    });
+  });
+
+  it('applies the profile once that pad is connected', () => {
+    const resolved = resolveBindings({}, false, [XBOX]);
+    expect(resolved.profile?.label).toBe('Xbox Wireless Controller');
+    expect(Object.keys(resolved.bindings)).toHaveLength(8);
+  });
+
+  it('applies nothing when the connected pad has no profile', () => {
+    const resolved = resolveBindings({}, false, ['Sony DualSense (STANDARD GAMEPAD)']);
+    expect(resolved).toEqual({ bindings: {}, profile: null });
+  });
+
+  it('applies nothing when no pad is connected', () => {
+    expect(resolveBindings({}, false, [])).toEqual({ bindings: {}, profile: null });
+  });
+
+  it('finds the Xbox pad even when another pad is listed first', () => {
+    const resolved = resolveBindings({}, false, ['Sony DualSense (STANDARD GAMEPAD)', XBOX]);
+    expect(resolved.profile?.label).toBe('Xbox Wireless Controller');
+  });
+
+  it('never overrides a saved mapping, even with the Xbox pad connected', () => {
+    const saved = { 'button:0': { kind: 'game-event', event: { type: 'draw' } } };
+    expect(resolveBindings(saved as never, true, [XBOX])).toEqual({
+      bindings: saved,
+      profile: null,
+    });
+  });
+
+  it('treats a deliberately cleared mapping as the player\'s choice', () => {
+    // An empty object is indistinguishable from a fresh install in memory, so
+    // the distinction is storage presence - which `hasStored` carries.
+    expect(resolveBindings({}, true, [XBOX])).toEqual({ bindings: {}, profile: null });
   });
 });
 

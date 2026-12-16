@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Emitter } from '../emitter';
 import type { GameEvent, PileTarget } from '../game-events';
 import {
   assignBinding,
+  hasStoredBindings,
+  resolveBindings,
+  type GamepadProfile,
   FOCUS_SECTIONS,
   FOCUS_SECTION_SIZES,
   type FocusSection,
@@ -47,6 +50,12 @@ export type GamepadInputState = {
   bindings: GamepadBindings;
   /** The action awaiting an input, or `null` when not capturing. */
   listeningFor: GamepadActionId | null;
+  /**
+   * The shipped profile currently in use, or `null` when the bindings are the
+   * player's own (or there are none). Used only for the UI explaining why the
+   * pad is already bound.
+   */
+  profileInUse: GamepadProfile | null;
   beginListening: (actionId: GamepadActionId) => void;
   cancelListening: () => void;
   unbind: (input: GamepadInputKey) => void;
@@ -147,20 +156,46 @@ export function useGamepadInput(
   const supported =
     typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function';
 
-  const [bindings, setBindings] = useState<GamepadBindings>(() => loadGamepadBindings(storage()));
+  const [storedBindings, setStoredBindings] = useState<GamepadBindings>(() =>
+    loadGamepadBindings(storage())
+  );
+  const [hasStored, setHasStored] = useState<boolean>(() => hasStoredBindings(storage()));
   const [pads, setPads] = useState<GamepadMeta[]>([]);
   const [activePad, setActivePad] = useState<GamepadMeta | null>(null);
   const [focus, setFocus] = useState<GamepadFocus | null>(null);
   const [listeningFor, setListeningFor] = useState<GamepadActionId | null>(null);
   const [lastInput, setLastInput] = useState<GamepadLastInput | null>(null);
 
+  /**
+   * Shipped defaults apply only to the pad they were made for, and only until
+   * the player configures something. Any pad without a profile stays unbound.
+   *
+   * Resolution is driven by the pads that are *connected*, not just the one
+   * that has been pressed: a pad's first button press is what tells the browser
+   * it exists, so waiting for `activePad` would swallow that press.
+   */
+  const connectedPadIds = useMemo(() => pads.map((pad) => pad.id), [pads]);
+  const resolved = useMemo(
+    () => resolveBindings(storedBindings, hasStored, connectedPadIds),
+    [storedBindings, hasStored, connectedPadIds]
+  );
+  const bindings: GamepadBindings = resolved.bindings;
+  const profile = resolved.profile;
+
   const bindingsRef = useRef(bindings);
+  const storedRef = useRef(storedBindings);
+  const hasStoredRef = useRef(hasStored);
   const listeningRef = useRef<GamepadActionId | null>(null);
   const focusRef = useRef<GamepadFocus | null>(null);
 
   useEffect(() => {
     bindingsRef.current = bindings;
   }, [bindings]);
+
+  useEffect(() => {
+    storedRef.current = storedBindings;
+    hasStoredRef.current = hasStored;
+  }, [storedBindings, hasStored]);
 
   useEffect(() => {
     listeningRef.current = listeningFor;
@@ -178,28 +213,36 @@ export function useGamepadInput(
   const cancelListening = useCallback(() => setListeningFor(null), []);
   const beginListening = useCallback((actionId: GamepadActionId) => setListeningFor(actionId), []);
 
-  const unbind = useCallback((input: GamepadInputKey) => {
-    setBindings((current) => {
-      const next = clearBinding(current, input);
-      saveGamepadBindings(storage(), next);
-      return next;
-    });
+  /**
+   * Every edit goes through here, which is what makes a choice stick: the
+   * first change writes a mapping to storage, and from then on the shipped
+   * profile is never used again - even if the mapping written is empty.
+   */
+  const commitBindings = useCallback((next: GamepadBindings) => {
+    saveGamepadBindings(storage(), next);
+    setStoredBindings(next);
+    setHasStored(true);
+    bindingsRef.current = next;
   }, []);
 
-  const clearBindings = useCallback(() => {
-    setBindings(() => {
-      saveGamepadBindings(storage(), {});
-      return {};
-    });
-  }, []);
+  // The poll loop is created once but needs the latest commit function, which
+  // closes over the current bindings.
+  const commitRef = useRef(commitBindings);
+  useEffect(() => {
+    commitRef.current = commitBindings;
+  }, [commitBindings]);
 
-  const replaceBindings = useCallback((raw: string) => {
-    const parsed = parseGamepadBindings(raw);
-    setBindings(() => {
-      saveGamepadBindings(storage(), parsed);
-      return parsed;
-    });
-  }, []);
+  const unbind = useCallback(
+    (input: GamepadInputKey) => commitBindings(clearBinding(bindingsRef.current, input)),
+    [commitBindings]
+  );
+
+  const clearBindings = useCallback(() => commitBindings({}), [commitBindings]);
+
+  const replaceBindings = useCallback(
+    (raw: string) => commitBindings(parseGamepadBindings(raw)),
+    [commitBindings]
+  );
 
   const handleAction = useCallback(
     (signal: GamepadBoundSignal) => {
@@ -234,6 +277,8 @@ export function useGamepadInput(
   useEffect(() => {
     if (!enabled || !supported) return;
 
+    // The tracker asks for bindings every frame; this is the resolved set, so
+    // a shipped profile is live as soon as the pad is reported.
     const tracker = createGamepadTracker(() => bindingsRef.current);
     let frame = 0;
     let running = true;
@@ -275,7 +320,19 @@ export function useGamepadInput(
     const tick = (now: number) => {
       if (!running) return;
 
-      const result = tracker.poll(readPads(), now);
+      const snapshots = readPads();
+
+      // Bindings are resolved from this frame's pads, before the frame is
+      // interpreted. A pad only appears in `getGamepads()` once it has been
+      // used, so resolving from React state would discard that first press -
+      // which is exactly the press a player expects to draw a card.
+      bindingsRef.current = resolveBindings(
+        storedRef.current,
+        hasStoredRef.current,
+        snapshots.map((pad) => pad.id)
+      ).bindings;
+
+      const result = tracker.poll(snapshots, now);
 
       if (result.inputs.length > 0) {
         const { input, pad } = result.inputs[0];
@@ -286,11 +343,7 @@ export function useGamepadInput(
       if (capturing && result.inputs.length > 0) {
         const action = GAMEPAD_ACTION_BY_ID[capturing].action;
         const input = result.inputs[0].input;
-        setBindings((current) => {
-          const next = assignBinding(current, input, action);
-          saveGamepadBindings(storage(), next);
-          return next;
-        });
+        commitRef.current(assignBinding(bindingsRef.current, input, action));
         listeningRef.current = null;
         setListeningFor(null);
       } else if (!capturing) {
@@ -352,6 +405,7 @@ export function useGamepadInput(
     lastInput,
     bindings,
     listeningFor,
+    profileInUse: profile,
     beginListening,
     cancelListening,
     unbind,

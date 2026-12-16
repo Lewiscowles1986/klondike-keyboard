@@ -178,6 +178,104 @@ export function inputsForAction(
 
 export const GAMEPAD_BINDINGS_STORAGE_KEY = 'klondike-keyboard:gamepad-bindings';
 
+/**
+ * A known pad, with the layout most people want for it.
+ *
+ * These are defaults, not policies: they are only applied when the player has
+ * never configured a pad, and any explicit choice - including clearing every
+ * binding - wins permanently.
+ */
+export type GamepadProfile = {
+  /** Lower-case device name used to recognise the pad. */
+  match: string;
+  label: string;
+  bindings: GamepadBindings;
+};
+
+/**
+ * Normalises a pad id for comparison.
+ *
+ * Chrome appends the hardware ids, so the same controller reports as
+ * `Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)`
+ * on one machine and without the suffix on another. Both are the same pad, so
+ * the vendor/product tail is dropped and only the model name is compared.
+ */
+export function normalisePadId(id: string): string {
+  return id
+    .toLowerCase()
+    .replace(/\s*vendor:\s*[0-9a-f]+.*$/, '')
+    .replace(/[\s)]+$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * The Xbox layout verified on a real controller: A acts, B deselects, X draws,
+ * LB/RB step within a section, LT/RT jump sections, and Back deals a new game.
+ */
+const XBOX_BINDINGS: GamepadBindings = {
+  'button:0': { kind: 'activate' },
+  'button:1': { kind: 'game-event', event: { type: 'cancel' } },
+  'button:2': { kind: 'game-event', event: { type: 'draw' } },
+  'button:4': { kind: 'step-focus', delta: -1 },
+  'button:5': { kind: 'step-focus', delta: 1 },
+  'button:6': { kind: 'switch-section', delta: -1 },
+  'button:7': { kind: 'switch-section', delta: 1 },
+  'button:9': { kind: 'game-event', event: { type: 'new-game' } },
+};
+
+export const GAMEPAD_PROFILES: readonly GamepadProfile[] = [
+  { match: 'xbox wireless controller', label: 'Xbox Wireless Controller', bindings: XBOX_BINDINGS },
+];
+
+/** The profile for a pad, if its model is one we ship defaults for. */
+export function profileForPadId(id: string | null | undefined): GamepadProfile | null {
+  if (!id) return null;
+  const normalised = normalisePadId(id);
+  return (
+    GAMEPAD_PROFILES.find((profile) => normalised.startsWith(profile.match)) ?? null
+  );
+}
+
+/**
+ * Works out which bindings should be live.
+ *
+ * A saved mapping always wins, because it is the player's own choice. With
+ * none saved, a connected pad's shipped profile is used; matching is per
+ * connected pad, so plugging in an Xbox pad applies the Xbox layout while any
+ * other controller stays unbound. No match means no bindings.
+ */
+export function resolveBindings(
+  stored: GamepadBindings,
+  hasStored: boolean,
+  padIds: readonly string[]
+): { bindings: GamepadBindings; profile: GamepadProfile | null } {
+  if (hasStored) return { bindings: stored, profile: null };
+
+  for (const id of padIds) {
+    const profile = profileForPadId(id);
+    if (profile) return { bindings: profile.bindings, profile };
+  }
+
+  return { bindings: {}, profile: null };
+}
+
+/**
+ * True when the player has ever saved a mapping, even an empty one.
+ *
+ * This is what keeps the shipped profile a default rather than a policy: a
+ * missing key means "never configured", while a stored `{}` is a deliberate
+ * "clear all" and must not be undone on the next reload.
+ */
+export function hasStoredBindings(storage: Storage | null | undefined): boolean {
+  if (!storage) return false;
+  try {
+    return storage.getItem(GAMEPAD_BINDINGS_STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

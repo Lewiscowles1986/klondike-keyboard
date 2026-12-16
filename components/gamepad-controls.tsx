@@ -87,6 +87,13 @@ export function GamepadControls({ gamepad }: { gamepad: GamepadInputState }) {
         </p>
       )}
 
+      {gamepad.profileInUse && (
+        <p className="text-muted-foreground mt-1" data-testid="gamepad-profile">
+          Using default controls for {gamepad.profileInUse.label}. Rebinding anything
+          replaces them with your own.
+        </p>
+      )}
+
       {listeningFor && (
         <p className="mt-2 text-sky-600" data-testid="gamepad-listening">
           Press a button or move a stick to bind it. Esc cancels.
