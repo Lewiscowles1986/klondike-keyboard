@@ -6,8 +6,11 @@ import {
   focusRingIndex,
   GAMEPAD_BINDINGS_STORAGE_KEY,
   hasStoredBindings,
+  normalisePadId,
   parseHardwareIds,
+  parseProfileChoices,
   profileForPadId,
+  profilesForPadId,
   resolveBindings,
   GAMEPAD_ACTIONS,
   inputKey,
@@ -327,6 +330,17 @@ describe('pad profiles', () => {
     });
   });
 
+  it('normalises a name without leaving the id bracket behind', () => {
+    // Stripping the `Vendor:` tail must not leave a dangling parenthesis, or
+    // every stored key would be subtly wrong.
+    expect(normalisePadId('usb gamepad            (Vendor: 0810 Product: e501)')).toBe('usb gamepad');
+    expect(normalisePadId('Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'))
+      .toBe('xbox wireless controller standard gamepad');
+    // A name with a balanced qualifier keeps it intact.
+    expect(normalisePadId('Some Pad (Wireless)')).toBe('some pad (wireless)');
+    expect(normalisePadId('USB Gamepad')).toBe('usb gamepad');
+  });
+
   it('reads the hardware ids Chromium appends', () => {
     expect(parseHardwareIds('usb gamepad (Vendor: 0810 Product: e501)')).toEqual({
       vendor: '0810',
@@ -385,6 +399,73 @@ describe('pad profiles', () => {
     // An empty object is indistinguishable from a fresh install in memory, so
     // the distinction is storage presence - which `hasStored` carries.
     expect(resolveBindings({}, true, [XBOX])).toEqual({ bindings: {}, profile: null });
+  });
+});
+
+describe('pads that share a device id', () => {
+  const ADAPTER = 'usb gamepad            (Vendor: 0810 Product: e501)';
+
+  it('offers both controllers on the one id the adapter reports', () => {
+    // The Pi-Hut adapter reports its own ids, not the pad's, so the id cannot
+    // say whether a SNES or a Genesis pad is attached.
+    expect(profilesForPadId(ADAPTER).map((profile) => profile.id)).toEqual([
+      'snes-usb',
+      'genesis-usb',
+    ]);
+  });
+
+  it('defaults to the SNES layout when the player has not chosen', () => {
+    expect(profileForPadId(ADAPTER)?.id).toBe('snes-usb');
+    expect(resolveBindings({}, false, [ADAPTER]).profile?.id).toBe('snes-usb');
+  });
+
+  it('uses the chosen variant, whatever the default is', () => {
+    const resolved = resolveBindings({}, false, [ADAPTER], {
+      [normalisePadId(ADAPTER)]: 'genesis-usb',
+    });
+
+    expect(resolved.profile?.id).toBe('genesis-usb');
+    expect(resolved.bindings).toEqual({
+      'button:1': { kind: 'game-event', event: { type: 'draw' } },
+      'button:2': { kind: 'activate' },
+      'button:5': { kind: 'game-event', event: { type: 'cancel' } },
+      'button:9': { kind: 'game-event', event: { type: 'new-game' } },
+      'axis:0:-': { kind: 'step-focus', delta: -1 },
+      'axis:0:+': { kind: 'step-focus', delta: 1 },
+      'axis:1:-': { kind: 'switch-section', delta: 1 },
+      'axis:1:+': { kind: 'switch-section', delta: -1 },
+    });
+  });
+
+  it('remembers a choice independently of the hardware-id suffix', () => {
+    // Stored against the normalised name, so it survives Chrome changing the
+    // ids it appends.
+    const choices = { [normalisePadId(ADAPTER)]: 'genesis-usb' };
+    expect(
+      resolveBindings({}, false, ['usb gamepad (Vendor: 0810 Product: e501)'], choices).profile?.id
+    ).toBe('genesis-usb');
+  });
+
+  it('falls back to the default when a remembered profile no longer exists', () => {
+    expect(
+      resolveBindings({}, false, [ADAPTER], { [normalisePadId(ADAPTER)]: 'megadrive-9pin' })
+        .profile?.id
+    ).toBe('snes-usb');
+  });
+
+  it('does not offer a choice for pads whose id is unambiguous', () => {
+    expect(profilesForPadId('Xbox Wireless Controller (STANDARD GAMEPAD)')).toHaveLength(1);
+    expect(profilesForPadId('Sony DualSense (STANDARD GAMEPAD)')).toHaveLength(0);
+  });
+
+  it('drops stored choices that are not real profiles', () => {
+    expect(
+      parseProfileChoices(
+        JSON.stringify({ 'usb gamepad': 'genesis-usb', other: 'nonsense', bad: 42 })
+      )
+    ).toEqual({ 'usb gamepad': 'genesis-usb' });
+    expect(parseProfileChoices('not json')).toEqual({});
+    expect(parseProfileChoices('[]')).toEqual({});
   });
 });
 

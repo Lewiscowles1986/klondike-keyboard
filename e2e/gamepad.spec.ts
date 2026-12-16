@@ -111,9 +111,10 @@ async function openGameWithPad(page: Page) {
 async function openPadBindings(
   page: Page,
   bindings: Record<string, unknown>,
-  url = '/'
+  url = '/',
+  padId = 'Test Pad (STANDARD GAMEPAD)'
 ) {
-  await installPad(page);
+  await installPad(page, padId);
   await page.addInitScript(
     ([key, mapping]) => {
       localStorage.setItem(key, mapping);
@@ -1019,6 +1020,160 @@ test.describe('shipped pad profiles', () => {
 
       await expect(page.getByTestId('gamepad-profile')).toHaveCount(0);
       await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Unbound');
+    });
+  });
+
+  test.describe('the USB adapter that reports one id for two controllers', () => {
+    const ADAPTER = 'usb gamepad            (Vendor: 0810 Product: e501)';
+
+    test('offers both controllers and starts on the SNES layout', async ({ page }) => {
+      await openWithDefaultPad(page, ADAPTER);
+
+      await expect(page.getByTestId('gamepad-profile-choice')).toBeVisible();
+      await expect(page.getByTestId('gamepad-profile-snes-usb')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+
+      // SNES: X (button 3) draws.
+      await press(page, 3);
+      await release(page, 3);
+      await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+    });
+
+    test('switching to Genesis changes the buttons immediately', async ({ page }) => {
+      await openWithDefaultPad(page, ADAPTER);
+
+      await page.getByTestId('gamepad-profile-genesis-usb').click();
+      await expect(page.getByTestId('gamepad-profile-genesis-usb')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+      await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Button 1');
+
+      // Genesis: B (button 1) draws, and X (button 3) is no longer bound.
+      await press(page, 3);
+      await release(page, 3);
+      await expect(deck(page)).toHaveText(String(STARTING_DECK));
+
+      await press(page, 1);
+      await release(page, 1);
+      await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+    });
+
+    test('remembers the choice across a reload', async ({ page }) => {
+      await openWithDefaultPad(page, ADAPTER);
+      await page.getByTestId('gamepad-profile-genesis-usb').click();
+
+      await page.reload();
+      await expect(board(page)).toBeVisible();
+
+      await expect(page.getByTestId('gamepad-profile-genesis-usb')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+      await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Button 1');
+    });
+
+    test('the Genesis axes step and jump sections', async ({ page }) => {
+      await openWithDefaultPad(page, ADAPTER);
+      await page.getByTestId('gamepad-profile-genesis-usb').click();
+
+      // Axis 0 is the d-pad's left/right: step along the ring.
+      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, -0.9));
+      await nextFrame(page);
+      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0));
+      await nextFrame(page);
+      await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+
+      // Axis 1 jumps sections; on this adapter negative is forward, so from
+      // the tableau it lands on the first foundation pile.
+      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, -0.9));
+      await nextFrame(page);
+      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, 0));
+      await nextFrame(page);
+      await expect(page.getByTestId('foundation-0')).toHaveClass(/ring-sky-500/);
+      await expect(page.getByTestId('tableau-0')).not.toHaveClass(/ring-sky-500/);
+
+      // ...and positive goes backwards, entering the tableau from its far end
+      // because that is where stepping back would have arrived.
+      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, 0.9));
+      await nextFrame(page);
+      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, 0));
+      await nextFrame(page);
+      await expect(page.getByTestId('tableau-6')).toHaveClass(/ring-sky-500/);
+    });
+
+    test('offers the choice even when a mapping is already saved', async ({ page }) => {
+      // The reported bug: an existing mapping hid the picker, so a player who
+      // had been using the pad never saw it and could not switch controllers.
+      await openPadBindings(
+        page,
+        { 'button:6': { kind: 'game-event', event: { type: 'draw' } } },
+        '/',
+        ADAPTER
+      );
+
+      await expect(page.getByTestId('gamepad-profile-choice')).toBeVisible();
+      await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Button 6');
+
+      // Choosing replaces the saved mapping, and takes effect at once.
+      await page.getByTestId('gamepad-profile-genesis-usb').click();
+      await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Button 1');
+
+      await press(page, 1);
+      await release(page, 1);
+      await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+    });
+
+    test('the choice appears only after the pad is first used', async ({ page }) => {
+      // Chrome reports no pads until one is touched, so a freshly launched
+      // browser shows nothing until then. The panel says so.
+      await page.addInitScript(() => {
+        const pressed = new Set();
+        let revealed = false;
+        const pad = {
+          index: 0,
+          id: 'usb gamepad            (Vendor: 0810 Product: e501)',
+          mapping: 'standard',
+          connected: true,
+          buttons: Array.from({ length: 17 }, (_, i) => ({
+            get pressed() {
+              return pressed.has(i);
+            },
+            get value() {
+              return pressed.has(i) ? 1 : 0;
+            },
+          })),
+          axes: [0, 0, 0, 0],
+        };
+        Object.defineProperty(navigator, 'getGamepads', {
+          configurable: true,
+          value: () => (revealed ? [pad] : []),
+        });
+        (window as unknown as PadWindow).__pad = {
+          press: (index) => {
+            revealed = true;
+            window.dispatchEvent(new Event('gamepadconnected'));
+            pressed.add(index);
+          },
+          release: (index) => void pressed.delete(index),
+          releaseAll: () => pressed.clear(),
+          setAxis: () => undefined,
+          connect: () => undefined,
+          setConnected: () => undefined,
+        };
+      });
+
+      await page.goto('/');
+      await expect(board(page)).toBeVisible();
+
+      await expect(page.getByTestId('gamepad-profile-choice')).toHaveCount(0);
+      await expect(page.getByTestId('gamepad-status')).toContainText('No controller detected');
+      await expect(page.getByText(/only reveal a controller once it has been used/)).toBeVisible();
+
+      await press(page, 2);
+      await expect(page.getByTestId('gamepad-profile-choice')).toBeVisible();
     });
   });
 

@@ -108,6 +108,23 @@ Two pads are recognised out of the box:
 | --- | --- | --- |
 | Xbox Wireless Controller | device name | A act, B deselect, X draw, LB/RB step, LT/RT jump sections, Back new game |
 | Pi-Hut SNES controller (`USB Gamepad`) | USB ids `0810:e501`, or the name as a fallback | A act, B deselect, X draw, d-pad step, Select new game |
+| Genesis / Mega Drive controller on the same adapter | the same ids, chosen in the panel | A act, B draw, Start deselect, Mode new game, d-pad steps and jumps sections |
+
+The Pi-Hut USB adapter reports its own ids, not the controller's, so the same
+`0810:e501` id appears for whichever pad is plugged in - a SNES pad and a Genesis pad are
+indistinguishable to the browser. When a pad's id can be more than one controller, the
+panel asks which one it is; choosing writes that layout as your mapping, so it applies at
+once and survives a reload. The SNES layout is the default until you choose, and a pad
+whose id is unambiguous is never asked about.
+
+The picker stays available even when you already have bindings, because you may have set
+them up before the choice existed. Two things can make it look absent on a fresh browser:
+
+- **Browsers only reveal a controller after it has been used.** Chrome returns no pads
+  until the first button press, so nothing appears until then. The panel says so while it
+  is waiting.
+- **The first press may be spent revealing the pad.** It still acts for a pad whose layout
+  needs no choice; for an ambiguous pad, press once, then pick.
 
 Matching prefers the USB vendor/product ids Chromium appends, because some pads report a
 generic name - `USB Gamepad` is used by many unrelated devices. The Xbox pad is matched on

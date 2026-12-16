@@ -222,6 +222,11 @@ export const GAMEPAD_BINDINGS_STORAGE_KEY = 'klondike-keyboard:gamepad-bindings'
  * binding - wins permanently.
  */
 export type GamepadProfile = {
+  /**
+   * Stable identifier, used to remember which of several variants the player
+   * picked for a pad. Only needed when one device id can be more than one pad.
+   */
+  id: string;
   label: string;
   bindings: GamepadBindings;
   /** Lower-case device name; used only for profiles without hardware ids. */
@@ -277,10 +282,25 @@ function profileMatches(profile: GamepadProfile, id: string): boolean {
  * the vendor/product tail is dropped and only the model name is compared.
  */
 export function normalisePadId(id: string): string {
-  return id
+  const stripped = id
     .toLowerCase()
-    .replace(/\s*vendor:\s*[0-9a-f]+.*$/, '')
-    .replace(/[\s)]+$/, '')
+    .replace(/\s*\(?\s*vendor:\s*[0-9a-f]+.*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Stripping the id tail removes the closing bracket of whatever wrapped the
+  // ids, leaving an unmatched `(`. Drop that bracket so the key is stable and
+  // readable: `usb gamepad            (` becomes `usb gamepad`.
+  const opens = (stripped.match(/\(/g) ?? []).length;
+  const closes = (stripped.match(/\)/g) ?? []).length;
+
+  if (opens <= closes) return stripped;
+
+  const lastOpen = stripped.lastIndexOf('(');
+  return stripped
+    .slice(0, lastOpen)
+    .concat(' ')
+    .concat(stripped.slice(lastOpen + 1))
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -306,6 +326,27 @@ const SNES_USB_BINDINGS: GamepadBindings = {
   'button:9': { kind: 'game-event', event: { type: 'new-game' } },
 };
 
+/**
+ * Genesis (Mega Drive) pad on the same adapter: the d-pad moves the cursor
+ * between piles on axis 0 and between sections on axis 1, A (button 2) acts,
+ * B (button 1) draws, Start (button 5) deselects, and Mode (button 9) deals a
+ * new game.
+ *
+ * The axis directions are inverted between the two axes because that is what
+ * the adapter reports; a player pressing up expects the cursor to move up the
+ * ring, which is the section jump in reverse.
+ */
+const GENESIS_USB_BINDINGS: GamepadBindings = {
+  'button:1': { kind: 'game-event', event: { type: 'draw' } },
+  'button:2': { kind: 'activate' },
+  'button:5': { kind: 'game-event', event: { type: 'cancel' } },
+  'button:9': { kind: 'game-event', event: { type: 'new-game' } },
+  'axis:0:-': { kind: 'step-focus', delta: -1 },
+  'axis:0:+': { kind: 'step-focus', delta: 1 },
+  'axis:1:-': { kind: 'switch-section', delta: 1 },
+  'axis:1:+': { kind: 'switch-section', delta: -1 },
+};
+
 const XBOX_BINDINGS: GamepadBindings = {
   'button:0': { kind: 'activate' },
   'button:1': { kind: 'game-event', event: { type: 'cancel' } },
@@ -320,7 +361,13 @@ const XBOX_BINDINGS: GamepadBindings = {
 export const GAMEPAD_PROFILES: readonly GamepadProfile[] = [
   // Hardware ids first: they are unambiguous, so they are checked before any
   // name-based guess can claim the pad.
+  //
+  // The Pi-Hut USB adapter reports one id for any controller plugged into it,
+  // so the id cannot say whether a SNES or a Genesis pad is attached. Both
+  // variants share it, and the first is the default until the player says
+  // otherwise in the panel.
   {
+    id: 'snes-usb',
     vendor: '0810',
     product: 'e501',
     // Fallback for environments that report only a name. Generic on purpose:
@@ -329,13 +376,84 @@ export const GAMEPAD_PROFILES: readonly GamepadProfile[] = [
     label: 'Pi-Hut SNES controller',
     bindings: SNES_USB_BINDINGS,
   },
-  { match: 'xbox wireless controller', label: 'Xbox Wireless Controller', bindings: XBOX_BINDINGS },
+  {
+    id: 'genesis-usb',
+    vendor: '0810',
+    product: 'e501',
+    match: 'usb gamepad',
+    label: 'Genesis (Mega Drive) controller',
+    bindings: GENESIS_USB_BINDINGS,
+  },
+  {
+    id: 'xbox-wireless',
+    match: 'xbox wireless controller',
+    label: 'Xbox Wireless Controller',
+    bindings: XBOX_BINDINGS,
+  },
 ];
 
-/** The profile for a pad, if its model is one we ship defaults for. */
+/** Every profile matching a pad, in preference order. */
+export function profilesForPadId(id: string | null | undefined): GamepadProfile[] {
+  if (!id) return [];
+  return GAMEPAD_PROFILES.filter((profile) => profileMatches(profile, id));
+}
+
+/** The preferred profile for a pad, if its model is one we ship defaults for. */
 export function profileForPadId(id: string | null | undefined): GamepadProfile | null {
-  if (!id) return null;
-  return GAMEPAD_PROFILES.find((profile) => profileMatches(profile, id)) ?? null;
+  return profilesForPadId(id)[0] ?? null;
+}
+
+/**
+ * Remembers which variant a player chose for a pad whose ids cannot tell its
+ * controllers apart.
+ *
+ * Keyed by normalised pad id, so it survives the hardware-id suffix changing.
+ */
+export const GAMEPAD_PROFILE_CHOICE_STORAGE_KEY = 'klondike-keyboard:gamepad-profile-choice';
+
+export type ProfileChoices = Readonly<Record<string, string>>;
+
+export function parseProfileChoices(raw: string | null | undefined): ProfileChoices {
+  if (!raw) return {};
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+
+  const choices: Record<string, string> = {};
+  for (const [padKey, profileId] of Object.entries(parsed)) {
+    // Only known profile ids are trusted; anything else is ignored so a stale
+    // or hand-edited value cannot select a profile that no longer exists.
+    if (typeof profileId === 'string' && GAMEPAD_PROFILES.some((p) => p.id === profileId)) {
+      choices[padKey] = profileId;
+    }
+  }
+  return choices;
+}
+
+export function loadProfileChoices(storage: Storage | null | undefined): ProfileChoices {
+  if (!storage) return {};
+  try {
+    return parseProfileChoices(storage.getItem(GAMEPAD_PROFILE_CHOICE_STORAGE_KEY));
+  } catch {
+    return {};
+  }
+}
+
+export function saveProfileChoices(
+  storage: Storage | null | undefined,
+  choices: ProfileChoices
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(GAMEPAD_PROFILE_CHOICE_STORAGE_KEY, JSON.stringify(choices));
+  } catch {
+    // Best effort: the choice still applies for this session.
+  }
 }
 
 /**
@@ -349,13 +467,21 @@ export function profileForPadId(id: string | null | undefined): GamepadProfile |
 export function resolveBindings(
   stored: GamepadBindings,
   hasStored: boolean,
-  padIds: readonly string[]
+  padIds: readonly string[],
+  choices: ProfileChoices = {}
 ): { bindings: GamepadBindings; profile: GamepadProfile | null } {
   if (hasStored) return { bindings: stored, profile: null };
 
   for (const id of padIds) {
-    const profile = profileForPadId(id);
-    if (profile) return { bindings: profile.bindings, profile };
+    const variants = profilesForPadId(id);
+    if (variants.length === 0) continue;
+
+    // A remembered choice wins over the default variant, which is what lets one
+    // adapter id stand for several controllers.
+    const chosen = choices[normalisePadId(id)];
+    const profile = variants.find((variant) => variant.id === chosen) ?? variants[0];
+
+    return { bindings: profile.bindings, profile };
   }
 
   return { bindings: {}, profile: null };

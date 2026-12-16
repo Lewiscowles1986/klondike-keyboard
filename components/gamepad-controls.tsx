@@ -87,10 +87,42 @@ export function GamepadControls({ gamepad }: { gamepad: GamepadInputState }) {
         </p>
       )}
 
+      {gamepad.profileVariants.length > 1 && (
+        <div className="mt-2" data-testid="gamepad-profile-choice">
+          <p className="text-muted-foreground">
+            This adapter reports one id for several controllers. Which one is it?
+          </p>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {gamepad.profileVariants.map((variant) => {
+              const active = gamepad.activeProfileId === variant.id;
+              return (
+                <Button
+                  key={variant.id}
+                  variant={active ? 'default' : 'outline'}
+                  className="h-6 px-2 text-xs"
+                  aria-pressed={active}
+                  data-testid={`gamepad-profile-${variant.id}`}
+                  onClick={() => gamepad.chooseProfile(variant.id)}
+                >
+                  {variant.label}
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {gamepad.profileInUse && (
         <p className="text-muted-foreground mt-1" data-testid="gamepad-profile">
           Using default controls for {gamepad.profileInUse.label}. Rebinding anything
           replaces them with your own.
+        </p>
+      )}
+
+      {pads.length === 0 && (
+        <p className="text-muted-foreground mt-1">
+          Browsers only reveal a controller once it has been used, so press a button on it if
+          it does not appear.
         </p>
       )}
 

@@ -4,8 +4,13 @@ import type { GameEvent, PileTarget } from '../game-events';
 import {
   assignBinding,
   hasStoredBindings,
+  loadProfileChoices,
+  normalisePadId,
+  profilesForPadId,
   resolveBindings,
+  saveProfileChoices,
   type GamepadProfile,
+  type ProfileChoices,
   FOCUS_RING,
   focusRingIndex,
   focusStopAt,
@@ -58,6 +63,15 @@ export type GamepadInputState = {
    * pad is already bound.
    */
   profileInUse: GamepadProfile | null;
+  /**
+   * Every profile the connected pad could be, when one device id stands for
+   * several controllers. Empty or single-entry for unambiguous pads.
+   */
+  profileVariants: GamepadProfile[];
+  /** Which of `profileVariants` is active, or `null` if none is. */
+  activeProfileId: string | null;
+  /** Chooses between `profileVariants`; remembered for that pad. */
+  chooseProfile: (profileId: string) => void;
   beginListening: (actionId: GamepadActionId) => void;
   cancelListening: () => void;
   unbind: (input: GamepadInputKey) => void;
@@ -193,6 +207,9 @@ export function useGamepadInput(
     loadGamepadBindings(storage())
   );
   const [hasStored, setHasStored] = useState<boolean>(() => hasStoredBindings(storage()));
+  const [profileChoices, setProfileChoices] = useState<ProfileChoices>(() =>
+    loadProfileChoices(storage())
+  );
   const [pads, setPads] = useState<GamepadMeta[]>([]);
   const [activePad, setActivePad] = useState<GamepadMeta | null>(null);
   const [focus, setFocus] = useState<GamepadFocus | null>(null);
@@ -209,15 +226,49 @@ export function useGamepadInput(
    */
   const connectedPadIds = useMemo(() => pads.map((pad) => pad.id), [pads]);
   const resolved = useMemo(
-    () => resolveBindings(storedBindings, hasStored, connectedPadIds),
-    [storedBindings, hasStored, connectedPadIds]
+    () => resolveBindings(storedBindings, hasStored, connectedPadIds, profileChoices),
+    [storedBindings, hasStored, connectedPadIds, profileChoices]
   );
   const bindings: GamepadBindings = resolved.bindings;
   const profile = resolved.profile;
 
+  /**
+   * One pad id can stand for several controllers - a USB adapter reports the
+   * same ids whichever pad is plugged into it - so the variants are offered to
+   * the player instead of being guessed.
+   *
+   * Offered even when the player already has their own mapping: they may have
+   * set it up before the choice existed, or want to switch controllers now.
+   * Choosing writes a mapping, which is how the choice takes effect.
+   */
+  const profileVariants = useMemo(() => {
+    for (const id of connectedPadIds) {
+      const variants = profilesForPadId(id);
+      if (variants.length > 1) return variants;
+    }
+    return [];
+  }, [connectedPadIds]);
+
+  /**
+   * The active variant while the player has their own mapping.
+   *
+   * `profileInUse` is null once anything is saved - the bindings are the
+   * player's now - but the picker still needs to show which controller they
+   * chose, so this is derived from the remembered choice instead.
+   */
+  const activeProfileId = useMemo(() => {
+    const padId = connectedPadIds.find((id) => profilesForPadId(id).length > 1);
+    if (!padId) return null;
+
+    const chosen = profileChoices[normalisePadId(padId)];
+    const variants = profilesForPadId(padId);
+    return variants.find((variant) => variant.id === chosen)?.id ?? variants[0].id;
+  }, [connectedPadIds, profileChoices]);
+
   const bindingsRef = useRef(bindings);
   const storedRef = useRef(storedBindings);
   const hasStoredRef = useRef(hasStored);
+  const choicesRef = useRef(profileChoices);
   const listeningRef = useRef<GamepadActionId | null>(null);
   const focusRef = useRef<GamepadFocus | null>(null);
 
@@ -228,7 +279,8 @@ export function useGamepadInput(
   useEffect(() => {
     storedRef.current = storedBindings;
     hasStoredRef.current = hasStored;
-  }, [storedBindings, hasStored]);
+    choicesRef.current = profileChoices;
+  }, [storedBindings, hasStored, profileChoices]);
 
   useEffect(() => {
     listeningRef.current = listeningFor;
@@ -276,6 +328,32 @@ export function useGamepadInput(
     (raw: string) => commitBindings(parseGamepadBindings(raw)),
     [commitBindings]
   );
+
+  const chooseProfile = useCallback(
+    (profileId: string) => {
+      const padId = connectedPadIds.find((id) =>
+        profilesForPadId(id).some((profile) => profile.id === profileId)
+      );
+      if (!padId) return;
+
+      const chosen = profilesForPadId(padId).find((profile) => profile.id === profileId);
+      if (!chosen) return;
+
+      setProfileChoices((current) => {
+        const next = { ...current, [normalisePadId(padId)]: profileId };
+        saveProfileChoices(storage(), next);
+        return next;
+      });
+
+      // Picking a controller is a deliberate choice, not a default, so it is
+      // written as the player's mapping. That makes it take effect immediately
+      // (a saved mapping always wins over the profile) and survives a reload
+      // even for a pad whose ids cannot tell the variants apart.
+      commitBindings(chosen.bindings);
+    },
+    [commitBindings, connectedPadIds]
+  );
+
 
   const handleAction = useCallback(
     (signal: GamepadBoundSignal) => {
@@ -362,7 +440,8 @@ export function useGamepadInput(
       bindingsRef.current = resolveBindings(
         storedRef.current,
         hasStoredRef.current,
-        snapshots.map((pad) => pad.id)
+        snapshots.map((pad) => pad.id),
+        choicesRef.current
       ).bindings;
 
       const result = tracker.poll(snapshots, now);
@@ -439,6 +518,9 @@ export function useGamepadInput(
     bindings,
     listeningFor,
     profileInUse: profile,
+    profileVariants,
+    activeProfileId,
+    chooseProfile,
     beginListening,
     cancelListening,
     unbind,
