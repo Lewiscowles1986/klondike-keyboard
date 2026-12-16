@@ -50,15 +50,25 @@ Six bindings play the whole game:
 | Action | What it does |
 | --- | --- |
 | Act on focused pile | The one commit button. Its meaning is contextual (see below). |
-| Focus: previous / next in section | Steps the cursor: ♠ ♥ ♦ ♣ piles, or the seven columns. Repeats while held. |
-| Focus: jump to previous / next section | Jumps **waste → tableau → foundation**. Repeats while held. |
+| Focus: previous / next pile | Steps one pile along the ring. Repeats while held. |
+| Focus: previous / next section | Jumps to the next section along the same ring. Repeats while held. |
 | Draw card(s) | The deck. |
 | Deselect | Same as `<Esc>`. |
 | New game | Same as `<N>`. |
 
 ### One button, contextual meaning
 
-A pad has no digit keys, so it walks a cursor instead. **Act** then means whatever the
+A pad has no digit keys, so it walks a cursor instead. The cursor is a single loop of
+twelve piles - the waste, then the seven columns, then the four foundation piles - so
+stepping past the last column carries on into the foundations rather than wrapping back
+to the first column. That is what lets a pad with only two shoulder buttons reach every
+pile in the game.
+
+Both cursor verbs travel the same ring, and differ only in distance: *step* moves one
+pile, *jump* moves to the next section boundary. Jumping backwards enters the previous
+section from its far end, which is where stepping backwards would have arrived.
+
+**Act** then means whatever the
 focused pile makes obvious - the game already knows which is which from what is in hand,
 so the pad does not have to ask:
 
@@ -69,6 +79,9 @@ so the pad does not have to ask:
   pad's `<F>`: press Act twice on the same pile);
 - a card in hand, cursor on **any foundation** → **send it**, since the destination pile is
   chosen by suit and the cursor cannot mean "put it in this exact pile".
+
+Walking the whole ring from the fourth column takes twelve presses to come back to it,
+and eleven to land on the column after it.
 
 This replaced an earlier design that bound one action per verb (separate select-waste,
 send-to-foundation, and confirm actions, plus four cursor actions). That worked, but it

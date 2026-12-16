@@ -2,8 +2,8 @@ import {
   assignBinding,
   clearBinding,
   describeInput,
-  FOCUS_SECTIONS,
-  FOCUS_SECTION_SIZES,
+  FOCUS_RING,
+  focusRingIndex,
   GAMEPAD_BINDINGS_STORAGE_KEY,
   hasStoredBindings,
   profileForPadId,
@@ -25,7 +25,12 @@ import {
   REPEAT_INTERVAL_MS,
   type GamepadSnapshot,
 } from './gamepad-tracker';
-import { focusTarget, stepFocus, switchSection } from './use-gamepad-input';
+import {
+  focusTarget,
+  stepFocus,
+  switchSection,
+  type GamepadFocus,
+} from './use-gamepad-input';
 
 const BUTTON_COUNT = 16;
 
@@ -246,11 +251,13 @@ describe('bindings', () => {
     expect(GAMEPAD_ACTIONS.map((definition) => definition.action.kind)).toContain('activate');
   });
 
-  it('covers every pile the game can act on with a cursor section', () => {
-    // Waste, seven columns and four foundation piles; the cursor walks all of
+  it('covers every pile the game can act on with a cursor stop', () => {
+    // Waste, seven columns and four foundation piles; the ring visits all of
     // them, which is what keeps `activate` able to reach every move.
-    expect(FOCUS_SECTIONS).toEqual(['waste', 'tableau', 'foundation']);
-    expect(FOCUS_SECTION_SIZES).toEqual({ waste: 1, tableau: 7, foundation: 4 });
+    expect(FOCUS_RING).toHaveLength(12);
+    expect(new Set(FOCUS_RING.map((stop) => stop.section))).toEqual(
+      new Set(['waste', 'tableau', 'foundation'])
+    );
   });
 });
 
@@ -462,31 +469,98 @@ describe('gamepad tracker', () => {
   });
 });
 
+describe('the focus ring', () => {
+  it('positions every stop, so stepping is just arithmetic on an index', () => {
+    expect(focusRingIndex({ section: 'waste', index: 0 })).toBe(0);
+    expect(focusRingIndex({ section: 'tableau', index: 3 })).toBe(4);
+    expect(focusRingIndex({ section: 'foundation', index: 3 })).toBe(11);
+    // Out-of-range stops are reported rather than silently clamped.
+    expect(focusRingIndex({ section: 'tableau', index: 9 })).toBe(-1);
+  });
+
+  it('runs waste, seven columns, then four foundation piles', () => {
+    expect(FOCUS_RING.map((stop) => `${stop.section}${stop.index}`)).toEqual([
+      'waste0',
+      'tableau0',
+      'tableau1',
+      'tableau2',
+      'tableau3',
+      'tableau4',
+      'tableau5',
+      'tableau6',
+      'foundation0',
+      'foundation1',
+      'foundation2',
+      'foundation3',
+    ]);
+  });
+});
+
 describe('stepFocus', () => {
-  it('starts in the tableau, where most play begins', () => {
+  it('starts on the first column when the pad has never been used', () => {
     expect(stepFocus(null, 1)).toEqual({ section: 'tableau', index: 0 });
-    expect(stepFocus(null, -1)).toEqual({ section: 'tableau', index: 6 });
+    expect(stepFocus(null, -1)).toEqual({ section: 'tableau', index: 0 });
   });
 
-  it('wraps within the current section', () => {
-    expect(stepFocus({ section: 'tableau', index: 6 }, 1)).toEqual({ section: 'tableau', index: 0 });
-    expect(stepFocus({ section: 'tableau', index: 0 }, -1)).toEqual({ section: 'tableau', index: 6 });
-  });
-
-  it('stays inside the waste, which has a single stop', () => {
-    expect(stepFocus({ section: 'waste', index: 0 }, 1)).toEqual({ section: 'waste', index: 0 });
-  });
-
-  it('wraps the four foundation piles', () => {
-    expect(stepFocus({ section: 'foundation', index: 3 }, 1)).toEqual({
+  it('carries on into the foundations after the last column', () => {
+    // The reason this matters: a pad with only two shoulder buttons could
+    // never reach the foundations if stepping wrapped inside the tableau.
+    expect(stepFocus({ section: 'tableau', index: 6 }, 1)).toEqual({
       section: 'foundation',
       index: 0,
     });
   });
+
+  it('carries on into the waste when stepping back from the first column', () => {
+    expect(stepFocus({ section: 'tableau', index: 0 }, -1)).toEqual({ section: 'waste', index: 0 });
+  });
+
+  it('wraps from the last foundation pile round to the waste, and back', () => {
+    expect(stepFocus({ section: 'foundation', index: 3 }, 1)).toEqual({ section: 'waste', index: 0 });
+    expect(stepFocus({ section: 'waste', index: 0 }, -1)).toEqual({
+      section: 'foundation',
+      index: 3,
+    });
+  });
+
+  it('matches the documented walk: 11 steps back from tableau 4 lands on tableau 5', () => {
+    // From the bug report: the whole ring is 12 stops, so 12 presses return to
+    // the start and 11 presses land one short of it.
+    let focus: GamepadFocus | null = { section: 'tableau', index: 3 };
+    const visited: string[] = [];
+    for (let i = 0; i < 11; i++) {
+      focus = stepFocus(focus, -1);
+      visited.push(`${focus.section}${focus.index}`);
+    }
+
+    expect(visited).toEqual([
+      'tableau2',
+      'tableau1',
+      'tableau0',
+      'waste0',
+      'foundation3',
+      'foundation2',
+      'foundation1',
+      'foundation0',
+      'tableau6',
+      'tableau5',
+      'tableau4',
+    ]);
+    expect(focus).toEqual({ section: 'tableau', index: 4 });
+  });
+
+  it('returns to the starting pile after a full lap in either direction', () => {
+    let focus: GamepadFocus | null = { section: 'foundation', index: 3 };
+    for (let i = 0; i < FOCUS_RING.length; i++) focus = stepFocus(focus, 1);
+    expect(focus).toEqual({ section: 'foundation', index: 3 });
+
+    for (let i = 0; i < FOCUS_RING.length; i++) focus = stepFocus(focus, -1);
+    expect(focus).toEqual({ section: 'foundation', index: 3 });
+  });
 });
 
 describe('switchSection', () => {
-  it('jumps forward through waste, tableau, then foundation', () => {
+  it('jumps to the start of each section in the same order as stepping', () => {
     expect(switchSection({ section: 'waste', index: 0 }, 1)).toEqual({ section: 'tableau', index: 0 });
     expect(switchSection({ section: 'tableau', index: 4 }, 1)).toEqual({
       section: 'foundation',
@@ -498,27 +572,59 @@ describe('switchSection', () => {
     });
   });
 
-  it('jumps backwards, wrapping past the waste', () => {
+  it('enters the neighbouring section from the side it is travelling towards', () => {
+    // Jumping back from the waste lands on the last foundation pile, exactly
+    // where stepping back would; jumping forward from it lands on the first.
     expect(switchSection({ section: 'waste', index: 0 }, -1)).toEqual({
       section: 'foundation',
+      index: 3,
+    });
+    expect(switchSection({ section: 'tableau', index: 0 }, -1)).toEqual({
+      section: 'waste',
       index: 0,
     });
-    expect(switchSection({ section: 'foundation', index: 3 }, -1)).toEqual({
+    expect(switchSection({ section: 'foundation', index: 0 }, -1)).toEqual({
       section: 'tableau',
+      index: 6,
+    });
+  });
+
+  it('agrees with stepping about where a boundary is crossed', () => {
+    // A jump is just a longer step, so both verbs must land on the same pile
+    // when the boundary is the very next stop.
+    expect(switchSection({ section: 'tableau', index: 6 }, 1)).toEqual(
+      stepFocus({ section: 'tableau', index: 6 }, 1)
+    );
+    expect(switchSection({ section: 'tableau', index: 0 }, -1)).toEqual(
+      stepFocus({ section: 'tableau', index: 0 }, -1)
+    );
+    expect(switchSection({ section: 'foundation', index: 3 }, 1)).toEqual(
+      stepFocus({ section: 'foundation', index: 3 }, 1)
+    );
+  });
+
+  it('lands on the section entrance rather than carrying the old index across', () => {
+    expect(switchSection({ section: 'tableau', index: 5 }, 1)).toEqual({
+      section: 'foundation',
       index: 0,
     });
   });
 
   it('lands on the near edge when nothing is focused yet', () => {
     expect(switchSection(null, 1)).toEqual({ section: 'waste', index: 0 });
-    expect(switchSection(null, -1)).toEqual({ section: 'foundation', index: 0 });
+    expect(switchSection(null, -1)).toEqual({ section: 'foundation', index: 3 });
   });
 
-  it('lands on the first stop rather than carrying the old index across', () => {
-    expect(switchSection({ section: 'tableau', index: 5 }, 1)).toEqual({
-      section: 'foundation',
-      index: 0,
-    });
+  it('reaches every section from anywhere, which is what stepping must also do', () => {
+    // Both verbs have to be able to leave any section, or a limited pad is
+    // trapped again.
+    let jumping: GamepadFocus = { section: 'tableau', index: 3 };
+    const seen = new Set<string>();
+    for (let i = 0; i < 3; i++) {
+      jumping = switchSection(jumping, 1);
+      seen.add(jumping.section);
+    }
+    expect(seen).toEqual(new Set(['tableau', 'foundation', 'waste']));
   });
 });
 

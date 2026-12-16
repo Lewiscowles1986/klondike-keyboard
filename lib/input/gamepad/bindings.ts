@@ -27,6 +27,37 @@ export const FOCUS_SECTION_SIZES: Readonly<Record<FocusSection, number>> = {
   foundation: 4,
 };
 
+/** One position the cursor can occupy: a pile within a section. */
+export type FocusStop = { section: FocusSection; index: number };
+
+/**
+ * Every stop in the order the cursor visits them: waste, then the seven
+ * columns, then the four foundation piles.
+ *
+ * Deliberately flat rather than one ring per section. Stepping used to wrap
+ * within its section, which trapped a pad without triggers inside the tableau:
+ * a player with only shoulder buttons could never reach the waste or the
+ * foundation. Crossing the boundary on the last stop makes the ten cursor
+ * stops a single loop, so any pad can reach every pile with two buttons.
+ */
+export const FOCUS_RING: readonly FocusStop[] = FOCUS_SECTIONS.flatMap((section) =>
+  Array.from({ length: FOCUS_SECTION_SIZES[section] }, (_, index) => ({ section, index }))
+);
+
+/** Position of a stop in `FOCUS_RING`, or `-1` for an invalid one. */
+export function focusRingIndex(focus: FocusStop): number {
+  return FOCUS_RING.findIndex(
+    (stop) => stop.section === focus.section && stop.index === focus.index
+  );
+}
+
+/** The stop at a ring position, wrapping in both directions. */
+export function focusStopAt(position: number): FocusStop {
+  const count = FOCUS_RING.length;
+  const wrapped = ((position % count) + count) % count;
+  return FOCUS_RING[wrapped];
+}
+
 /**
  * What a bound input does. Deliberately small: a player should learn "step,
  * jump, commit", not one binding per move.
@@ -63,22 +94,22 @@ export const GAMEPAD_ACTIONS = [
   { id: 'activate', label: 'Act on focused pile (contextual)', action: { kind: 'activate' } },
   {
     id: 'focus-previous',
-    label: 'Focus: previous in section',
+    label: 'Focus: previous pile',
     action: { kind: 'step-focus', delta: -1 },
   },
   {
     id: 'focus-next',
-    label: 'Focus: next in section',
+    label: 'Focus: next pile',
     action: { kind: 'step-focus', delta: 1 },
   },
   {
     id: 'section-previous',
-    label: 'Focus: jump to previous section',
+    label: 'Focus: previous section',
     action: { kind: 'switch-section', delta: -1 },
   },
   {
     id: 'section-next',
-    label: 'Focus: jump to next section',
+    label: 'Focus: next section',
     action: { kind: 'switch-section', delta: 1 },
   },
   { id: 'draw', label: 'Draw card(s)', action: { kind: 'game-event', event: { type: 'draw' } } },

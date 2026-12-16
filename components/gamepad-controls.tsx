@@ -19,8 +19,8 @@ import type { GamepadInputState } from '@/lib/input/gamepad/use-gamepad-input';
  * labels.
  */
 function describeSectionTarget(action: GamepadAction): string {
-  if (action.kind === 'step-focus') return 'within a section';
-  if (action.kind === 'switch-section') return 'waste → tableau → foundation';
+  if (action.kind === 'step-focus') return 'waste → 7 columns → 4 piles, one at a time';
+  if (action.kind === 'switch-section') return 'waste → tableau → foundation, one section';
   if (action.kind === 'activate') return 'the focused pile';
   return '';
 }
@@ -103,7 +103,9 @@ export function GamepadControls({ gamepad }: { gamepad: GamepadInputState }) {
       <p className="text-muted-foreground mt-2">
         Six bindings play the whole game. <strong>Act</strong> means whatever the focused
         pile makes obvious: pick it up, move what you are holding there, or send it to its
-        foundation.
+        foundation. The cursor is one loop of twelve piles, so stepping past the last
+        column reaches the foundations - a pad with only two shoulder buttons can reach
+        everything.
       </p>
 
       <ul className="mt-2 space-y-1">

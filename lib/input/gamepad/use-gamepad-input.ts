@@ -6,9 +6,11 @@ import {
   hasStoredBindings,
   resolveBindings,
   type GamepadProfile,
-  FOCUS_SECTIONS,
-  FOCUS_SECTION_SIZES,
+  FOCUS_RING,
+  focusRingIndex,
+  focusStopAt,
   type FocusSection,
+  type FocusStop,
   clearBinding,
   GAMEPAD_ACTION_BY_ID,
   loadGamepadBindings,
@@ -64,31 +66,62 @@ export type GamepadInputState = {
   replaceBindings: (raw: string) => void;
 };
 
-/** Steps the cursor within its section, wrapping at the ends. */
-export function stepFocus(focus: GamepadFocus | null, delta: -1 | 1): GamepadFocus {
-  if (!focus) {
-    // Nothing focused yet: start in the tableau, where most play begins.
-    return { section: 'tableau', index: delta > 0 ? 0 : FOCUS_SECTION_SIZES.tableau - 1 };
-  }
+/** Where `stepFocus` starts on a pad that has never been used. */
+const DEFAULT_START: FocusStop = { section: 'tableau', index: 0 };
 
-  const count = FOCUS_SECTION_SIZES[focus.section];
-  return { section: focus.section, index: (focus.index + delta + count) % count };
+/** Moves the focus by one position, in either direction, without wrapping. */
+function offset(focus: GamepadFocus | null, delta: -1 | 1): FocusStop {
+  if (!focus) return DEFAULT_START;
+
+  const position = focusRingIndex(focus);
+  // A cursor from an older or hand-edited state may not be on the ring; fall
+  // back to the default start rather than indexing through -1.
+  if (position === -1) return focusStopAt(focusRingIndex(DEFAULT_START) + delta);
+
+  return focusStopAt(position + delta);
 }
 
 /**
- * Jumps to the next or previous section, always landing on its first stop so
- * the player knows where they are. Sections run waste -> tableau -> foundation.
+ * Steps the cursor one stop along the ring, carrying on into the next section
+ * at a boundary.
+ *
+ * This is what lets a two-shoulder-button pad reach everything: from the last
+ * column, stepping forward continues to the first foundation pile instead of
+ * wrapping back to the first column.
+ */
+export function stepFocus(focus: GamepadFocus | null, delta: -1 | 1): GamepadFocus {
+  return offset(focus, delta);
+}
+
+/**
+ * Jumps the cursor to the start of the next or previous section, i.e. the next
+ * point on the ring where the section changes.
+ *
+ * Repeatedly stepping and repeatedly jumping therefore visit the same piles in
+ * the same order; they differ only in how far each press travels. From the last
+ * foundation pile, jumping forward wraps to the waste, and from the waste
+ * jumping back wraps to the last foundation pile.
  */
 export function switchSection(focus: GamepadFocus | null, delta: -1 | 1): GamepadFocus {
-  // Nothing focused yet: land on the near edge of the ring, the same way
-  // stepping does, so the first jump always reaches the waste going forwards.
   if (!focus) {
-    return { section: delta > 0 ? 'waste' : 'foundation', index: 0 };
+    // Nothing focused yet: land on the near edge of the ring, so the first
+    // jump forward reaches the waste and the first jump back the foundations.
+    return { section: delta > 0 ? 'waste' : 'foundation', index: delta > 0 ? 0 : 3 };
   }
 
-  const current = FOCUS_SECTIONS.indexOf(focus.section);
-  const next = (current + delta + FOCUS_SECTIONS.length) % FOCUS_SECTIONS.length;
-  return { section: FOCUS_SECTIONS[next], index: 0 };
+  let position = focusRingIndex(focus);
+  if (position === -1) position = focusRingIndex(DEFAULT_START);
+
+  // Walking to the boundary rather than computing it keeps this correct for a
+  // section of any size, including the single-stop waste pile.
+  const count = FOCUS_RING.length;
+  for (let step = 1; step <= count; step++) {
+    const candidate = focusStopAt(position + delta * step);
+    if (candidate.section !== focus.section) return candidate;
+  }
+
+  // Unreachable while every section has a stop; kept for total safety.
+  return focus;
 }
 
 /** The game event that commits to whatever the cursor is on. */

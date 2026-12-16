@@ -349,15 +349,56 @@ test.describe('gamepad play', () => {
     );
   });
 
-  test('the cursor wraps around the columns', async ({ page }) => {
+  test('the cursor starts on the first column', async ({ page }) => {
     await openGameWithPad(page);
     await bindButton(page, 'focus-previous', 8);
 
     await press(page, 8);
     await release(page, 8);
 
-    // Backwards from nothing starts at the last column.
+    // A pad that has never been used starts at the first column, whichever
+    // direction is pressed.
+    await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+  });
+
+  test('stepping past the last column continues into the foundations', async ({ page }) => {
+    await openGameWithPad(page);
+    await bindButton(page, 'focus-next', 9);
+
+    // Seven steps reaches the last column, the eighth the first foundation.
+    for (let i = 0; i < 7; i++) {
+      await press(page, 9);
+      await release(page, 9);
+    }
     await expect(page.getByTestId('tableau-6')).toHaveClass(/ring-sky-500/);
+
+    await press(page, 9);
+    await release(page, 9);
+    await expect(page.getByTestId('foundation-0')).toHaveClass(/ring-sky-500/);
+    await expect(page.getByTestId('tableau-6')).not.toHaveClass(/ring-sky-500/);
+  });
+
+  test('walking the ring backwards reaches the waste and then the foundations', async ({
+    page,
+  }) => {
+    // The bug this fixes: a pad with only shoulder buttons was trapped inside
+    // the tableau and could never reach the waste or a foundation pile.
+    await openGameWithPad(page);
+    await bindButton(page, 'focus-previous', 8);
+
+    // From the first column: one step back is the waste.
+    await press(page, 8);
+    await release(page, 8);
+    await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+
+    await press(page, 8);
+    await release(page, 8);
+    await expect(page.getByTestId('waste')).toHaveClass(/ring-sky-500/);
+
+    // And the next step back carries on into the last foundation pile.
+    await press(page, 8);
+    await release(page, 8);
+    await expect(page.getByTestId('foundation-3')).toHaveClass(/ring-sky-500/);
   });
 
   test('a held direction repeats, so the cursor can travel', async ({ page }) => {
@@ -656,10 +697,12 @@ test.describe('gamepad play', () => {
       await release(page, 7);
       await expect(page.getByTestId('foundation-0')).toHaveClass(/ring-sky-500/);
 
-      // LB steps back to the tableau at its first stop.
+      // LB jumps back into the tableau, entering from its far end because it
+      // is travelling backwards.
       await press(page, 6);
       await release(page, 6);
-      await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+      await expect(page.getByTestId('tableau-6')).toHaveClass(/ring-sky-500/);
+      await expect(page.getByTestId('waste')).not.toHaveClass(/ring-sky-500/);
     });
   });
 
