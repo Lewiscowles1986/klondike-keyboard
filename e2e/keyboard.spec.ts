@@ -1,12 +1,16 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * Input-layer coverage: the board grabs focus on load, and held or repeated
- * keys cannot spam the game or get stuck when the tab loses focus.
+ * Input-layer coverage.
  *
- * Synthetic `KeyboardEvent`s are dispatched for the cases Playwright cannot
- * express directly (auto-repeat, a keyup that never arrives, a hidden tab).
- * Real key presses are used everywhere else.
+ * Two behaviours matter and are easy to regress:
+ *  - the board takes focus on load and gets it back when the tab returns;
+ *  - keyboard play keeps working after pointer interaction, because the
+ *    listener lives on `window` rather than depending on element focus.
+ *
+ * Held-key and hidden-tab cases are driven with synthetic events, since a
+ * headless browser cannot truly background a tab. Everything else uses real
+ * key presses and real clicks.
  */
 
 const TOTAL_CARDS = 52;
@@ -15,6 +19,7 @@ const STARTING_DECK = TOTAL_CARDS - TABLEAU_CARDS;
 
 const board = (page: Page) => page.getByTestId('board');
 const deck = (page: Page) => page.getByTestId('deck');
+const newGameButton = (page: Page) => page.getByRole('button', { name: 'New Game' });
 
 async function openGame(page: Page) {
   await page.goto('/');
@@ -27,10 +32,33 @@ async function openGame(page: Page) {
   ).toBe(TABLEAU_CARDS);
 }
 
-/** Presses a key through the browser's own key handling. */
+/** Sends a key to whatever currently has focus, as a real user would. */
 async function pressKey(page: Page, key: string) {
-  await page.locator('body').press(key);
+  await page.keyboard.press(key);
 }
+
+async function setVisibility(page: Page, state: 'visible' | 'hidden') {
+  await page.evaluate((visibilityState) => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibilityState,
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+}
+
+/** The event sequence a browser produces when the user switches away. */
+async function leaveTab(page: Page) {
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await setVisibility(page, 'hidden');
+}
+
+/** The event sequence a browser produces when the user comes back. */
+async function returnToTab(page: Page) {
+  await setVisibility(page, 'visible');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+}
+
 
 test.describe('keyboard focus', () => {
   test('the board holds keyboard focus as soon as the page loads', async ({ page }) => {
@@ -115,25 +143,124 @@ test.describe('inactive tab', () => {
 
     await expect(deck(page)).toHaveText(String(STARTING_DECK));
   });
+});
 
-  test('a key held when the tab loses focus does not stay stuck', async ({ page }) => {
+test.describe('returning to the tab', () => {
+  test('switching away and back reclaims focus that was left on the page body', async ({
+    page,
+  }) => {
     await openGame(page);
 
-    await page.evaluate(() => {
-      // The user presses and holds a key, then switches tabs before releasing.
-      // The browser never delivers the keyup.
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }));
-      window.dispatchEvent(new Event('blur'));
-    });
+    // Clicking a dead area moves focus to <body>. That is the case where the
+    // board should take focus back on return. (A plain tab switch does not move
+    // DOM focus, so it cannot exercise the reclaim path on its own.)
+    await page.mouse.click(5, 400);
+    await expect(board(page)).not.toBeFocused();
 
+    await leaveTab(page);
+    await returnToTab(page);
+
+    await expect(board(page)).toBeFocused();
+    await pressKey(page, 'd');
     await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+  });
 
-    // Back in the tab, the key must work again rather than be swallowed.
-    await page.evaluate(() => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }));
-      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'd' }));
-    });
+  test('a simple switch away and back leaves keys working', async ({ page }) => {
+    await openGame(page);
+    await expect(board(page)).toBeFocused();
 
+    await leaveTab(page);
+    await returnToTab(page);
+
+    await expect(board(page)).toBeFocused();
+    await pressKey(page, 'd');
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+  });
+
+  test('a window that loses and regains focus leaves keys working', async ({ page }) => {
+    await openGame(page);
+
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+    await pressKey(page, 'd');
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+  });
+
+  test('a key held as the tab is left does not stay stuck on return', async ({ page }) => {
+    await openGame(page);
+
+    // Press and hold, then switch away before releasing: the keyup is never
+    // delivered, so without an explicit reset the key would stay "down".
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' })));
+    await leaveTab(page);
+    await returnToTab(page);
+
+    await pressKey(page, 'd');
     await expect(deck(page)).toHaveText(String(STARTING_DECK - 2));
   });
+
+  test('does not steal focus back from a control that has it', async ({ page }) => {
+    await openGame(page);
+
+    await newGameButton(page).focus();
+    await leaveTab(page);
+    await returnToTab(page);
+
+    await expect(newGameButton(page)).toBeFocused();
+  });
 });
+
+test.describe('input survives pointer interaction', () => {
+  // The global listener is what makes this hold. If input ever moves back to a
+  // focused element, these fail - which is exactly the focus bug to prevent.
+  test('clicking a dead area of the page still leaves keys working', async ({ page }) => {
+    await openGame(page);
+
+    await page.mouse.click(5, 400);
+    await expect(board(page)).not.toBeFocused();
+
+    await pressKey(page, 'd');
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+  });
+
+  test('clicking a tableau card still leaves keys working', async ({ page }) => {
+    await openGame(page);
+
+    await page.locator('[data-testid="tableau-0"] [data-testid="card"]').first().click();
+
+    await pressKey(page, 'd');
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+  });
+
+  test('clicking the deck still leaves keys working', async ({ page }) => {
+    await openGame(page);
+
+    await deck(page).click();
+
+    await pressKey(page, 'd');
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 2));
+  });
+
+  test('clicking a button still leaves keys working', async ({ page }) => {
+    await openGame(page);
+
+    await newGameButton(page).click();
+    await expect(newGameButton(page)).toBeFocused();
+
+    await pressKey(page, 'd');
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+  });
+
+  test('tabbing to a button still leaves keys working', async ({ page }) => {
+    await openGame(page);
+
+    await pressKey(page, 'Tab');
+    await expect(newGameButton(page)).not.toBeFocused();
+    await expect(page.locator(':focus')).not.toBe(board(page));
+
+    await pressKey(page, 'd');
+    await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+  });
+});
+
