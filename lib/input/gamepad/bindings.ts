@@ -170,13 +170,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Events that carry no payload, so a type alone fully describes them. */
-type PayloadlessEventType = Exclude<
+/**
+ * Events that are fully described by their type alone.
+ *
+ * `foundation` belongs here even though the game accepts an optional source:
+ * a bound button cannot name a card, so it always means "whatever is in hand",
+ * exactly like `F`. A stored source is dropped here rather than trusted.
+ */
+type BoundableEventType = Exclude<
   GameEvent['type'],
   'select-column' | 'select-card' | 'select-foundation'
 >;
 
-function isPayloadlessEventType(type: unknown): type is PayloadlessEventType {
+function isBoundableEventType(type: unknown): type is BoundableEventType {
   return (
     type === 'draw' ||
     type === 'foundation' ||
@@ -219,7 +225,7 @@ function parseAction(value: unknown): GamepadAction | null {
       return { kind: 'game-event', event: { type: 'select-foundation', pile } };
     }
 
-    if (!isPayloadlessEventType(event.type)) return null;
+    if (!isBoundableEventType(event.type)) return null;
     return { kind: 'game-event', event: { type: event.type } };
   }
 

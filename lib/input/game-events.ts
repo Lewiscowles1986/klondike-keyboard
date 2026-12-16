@@ -8,7 +8,10 @@
  */
 export type GameEvent =
   | { type: 'draw' }
-  | { type: 'foundation' }
+  // `from` is the card the action applies to. A key cannot name one, so it
+  // omits it and the game uses the current selection; a pointer can, which is
+  // what makes double-click-to-foundation unambiguous.
+  | { type: 'foundation'; from?: FoundationSource }
   | { type: 'select-waste' }
   | { type: 'select-column'; column: number }
   // A pointer can name the exact card that was clicked, which a digit key
@@ -17,6 +20,11 @@ export type GameEvent =
   | { type: 'select-foundation'; pile: number }
   | { type: 'cancel' }
   | { type: 'new-game' };
+
+/** Where a foundation move should take its card from. */
+export type FoundationSource =
+  | { kind: 'waste' }
+  | { kind: 'column'; column: number; cardIndex: number };
 
 export type GameEventType = GameEvent['type'];
 

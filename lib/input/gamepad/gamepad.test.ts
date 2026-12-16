@@ -125,6 +125,19 @@ describe('bindings', () => {
     ).toEqual({ 'button:3': { kind: 'game-event', event: { type: 'draw' } } });
   });
 
+  it('drops a card source stored against a bound button, which has no pointer', () => {
+    expect(
+      parseGamepadBindings(
+        JSON.stringify({
+          'button:0': {
+            kind: 'game-event',
+            event: { type: 'foundation', from: { kind: 'waste' } },
+          },
+        })
+      )
+    ).toEqual({ 'button:0': { kind: 'game-event', event: { type: 'foundation' } } });
+  });
+
   it('survives storage that throws', () => {
     const hostile: Storage = {
       length: 0,

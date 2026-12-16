@@ -22,9 +22,16 @@ Clicking works too, and maps onto the same actions rather than a separate set of
 - a face-down card, or the empty space in a column, targets that column - so clicking
   there drops whatever is in hand;
 - a foundation pile is picked up from its top card;
-- empty felt deselects.
+- empty felt deselects;
+- **double-clicking the top waste card, or a tableau card, sends that card to its
+  foundation** - the pointer's answer to `F`.
 
-There is no drag and drop: click to pick up, click again to place.
+There is no drag and drop: click to pick up, click again to place. Double-click exists
+because a single click on a foundation has to mean "take from here", so there is no
+second click left to say "put it there"; and since the destination is chosen by suit,
+there is nothing for the player to aim at anyway. Only the card actually double-clicked
+is sent, and only when it is the pile's top card, so a double-click can never fling a
+whole run at the foundation.
 
 The board takes keyboard focus as soon as the page loads, so there is nothing to click first. Keys are ignored while the tab is inactive, and a key held down when the tab loses focus is released automatically rather than staying stuck. Holding a key does not auto-repeat: each physical press produces exactly one action.
 

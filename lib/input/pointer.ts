@@ -32,8 +32,31 @@ export type PointerTarget =
  *   which is how a card in hand is dropped there;
  * - a foundation pile is picked up from its top card;
  * - the bare background deselects.
+ *
+ * A double-click sends the card to its foundation instead, which is the only
+ * way a pointer can reach that action: a single click on a foundation has to
+ * stay "take from this pile", and the destination is decided by suit anyway,
+ * so there is no second click for the player to make. It behaves exactly like
+ * `F`, including doing nothing when the card cannot legally go.
+ *
+ * Only the card actually under the pointer is sent. A double-click on the
+ * middle of a run must not pick up the run and then throw all of it at the
+ * foundation.
  */
-export function resolvePointerTarget(target: PointerTarget): GameEvent | null {
+export function resolvePointerTarget(target: PointerTarget, doubleClick = false): GameEvent | null {
+  if (doubleClick) {
+    if (target.kind === 'waste') {
+      return target.isTopCard ? { type: 'foundation', from: { kind: 'waste' } } : null;
+    }
+    if (target.kind === 'tableau') {
+      if (target.cardIndex === null || !target.faceUp) return null;
+      return {
+        type: 'foundation',
+        from: { kind: 'column', column: target.column, cardIndex: target.cardIndex },
+      };
+    }
+  }
+
   switch (target.kind) {
     case 'deck':
       return { type: 'draw' };

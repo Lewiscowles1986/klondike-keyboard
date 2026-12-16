@@ -445,6 +445,124 @@ test.describe('pointer play', () => {
     await expect(selected).not.toHaveCount(2);
   });
 
+  test('double-clicking the top waste card sends it to its foundation', async ({ page }) => {
+    // Seed 1 deals A♦ as the next card in the deck, so one draw puts an Ace
+    // that is legal for the diamond foundation (pile 2) on the waste.
+    await page.goto('/?resumeSeed=1');
+    await expect(board(page)).toBeVisible();
+    await deck(page).click();
+
+    const wasteCard = page.getByTestId('waste-card').first().getByTestId('card');
+    await expect(wasteCard).toHaveText('A♦');
+
+    await wasteCard.dblclick();
+
+    // The card leaves the waste and tops the diamond foundation.
+    await expect(
+      page.getByTestId('foundation-2').getByTestId('card')
+    ).toHaveText('A♦');
+    await expect(page.getByTestId('waste-card')).toHaveCount(0);
+  });
+
+  test('a double-click that cannot legally reach a foundation changes nothing', async ({
+    page,
+  }) => {
+    // Seed 197 draws 9♠ onto the waste, which has no foundation to go to.
+    await page.goto('/?resumeSeed=197');
+    await expect(board(page)).toBeVisible();
+    await deck(page).click();
+
+    const wasteCard = page.getByTestId('waste-card').first().getByTestId('card');
+    await wasteCard.dblclick();
+
+    await expect(wasteCard).toHaveText('9♠');
+    await expect(page.getByTestId(/^foundation-\d+$/).getByTestId('card')).toHaveCount(0);
+  });
+
+  test('double-clicking a tableau Ace sends it to its foundation', async ({ page }) => {
+    // Seed 18 tops column 1 with A♣, which belongs on pile 3.
+    await page.goto('/?resumeSeed=18');
+    await expect(board(page)).toBeVisible();
+
+    await page.getByTestId('tableau-0').getByTestId('card').first().dblclick();
+
+    await expect(page.getByTestId('foundation-3').getByTestId('card')).toHaveText('A♣');
+    await expect(page.getByTestId('tableau-0').getByTestId('card')).toHaveCount(0);
+  });
+
+  test('double-clicking a buried face-up card does not move the run above it', async ({
+    page,
+  }) => {
+    // Seed 197 tops column 3 with 2♣ and column 4 with 3♥. Moving the 2♣ onto
+    // the 3♥ leaves the 3♥ face up but no longer on top, which is the case a
+    // naive "send the clicked card's run" would get wrong.
+    await page.goto('/?resumeSeed=197');
+    await expect(board(page)).toBeVisible();
+
+    // Select column 4 (2♣), then move it onto column 3 (3♥).
+    await page.keyboard.press('4');
+    await page.keyboard.press('3');
+    await expect(page.getByTestId('tableau-2').getByTestId('card').last()).toHaveText('2♣');
+
+    // Face-down cards do not render as `card`, so the first face-up one is
+    // the 3♥ that is now buried under the 2♣.
+    const buried = page.getByTestId('tableau-2').getByTestId('card').first();
+    await expect(buried).toHaveText('3♥');
+
+    await buried.dblclick();
+
+    // Nothing moved: only the pile's top card is playable.
+    await expect(page.getByTestId('tableau-2').getByTestId('card').last()).toHaveText('2♣');
+    await expect(page.getByTestId(/^foundation-\d+$/).getByTestId('card')).toHaveCount(0);
+  });
+
+  test('a card already in hand does not hijack the double-click', async ({ page }) => {
+    // Seed 18 draws 9♥ to the waste and tops column 1 with A♣. Selecting the
+    // waste first means the opening click of the double-click is spent trying
+    // to drop the 9♥ onto the Ace, so the two gestures genuinely overlap.
+    await page.goto('/?resumeSeed=18');
+    await expect(board(page)).toBeVisible();
+    await deck(page).click();
+    await page.keyboard.press('w');
+
+    const columnAce = page.getByTestId('tableau-0').getByTestId('card').last();
+    await expect(columnAce).toHaveText('A♣');
+    await columnAce.dblclick();
+
+    // The wasted 9♥ cannot sit on an Ace, so it stays put; the Ace still goes
+    // to its foundation.
+    await expect(page.getByTestId('foundation-3').getByTestId('card')).toHaveText('A♣');
+    await expect(page.getByTestId('waste-card').getByTestId('card')).toHaveText('9♥');
+    await expect(page.getByTestId('tableau-0').getByTestId('card')).toHaveCount(0);
+  });
+
+  test('clicking once then double-clicking the same waste card still sends it', async ({
+    page,
+  }) => {
+    await page.goto('/?resumeSeed=1');
+    await expect(board(page)).toBeVisible();
+    await deck(page).click();
+
+    const wasteCard = page.getByTestId('waste-card').first().getByTestId('card');
+    await wasteCard.click();
+    await expect(wasteCard).toHaveClass(/border-yellow-400/);
+
+    await wasteCard.dblclick();
+
+    await expect(page.getByTestId('foundation-2').getByTestId('card')).toHaveText('A♦');
+    await expect(page.getByTestId('waste-card')).toHaveCount(0);
+  });
+
+  test('double-clicking a face-down tableau card does nothing', async ({ page }) => {
+    await page.goto('/?resumeSeed=18');
+    await expect(board(page)).toBeVisible();
+
+    const faceDown = page.getByTestId('tableau-3').getByTestId('card-back').first();
+    await faceDown.dblclick();
+
+    await expect(page.getByTestId(/^foundation-\d+$/).getByTestId('card')).toHaveCount(0);
+  });
+
   test('clicking the deck draws without dropping a tableau selection', async ({ page }) => {
     // Same behaviour as the D key: drawing is not a deselect, so a card in
     // hand survives it. Pointer input must not invent a different rule.

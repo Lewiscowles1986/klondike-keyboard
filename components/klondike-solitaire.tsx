@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { SUITS, RANKS, createDeck, seededRandom, Card } from '../lib/cards';
 import { getRandomInt, getQueryParam } from '@/lib/utils';
 import { createEmitter } from '@/lib/input/emitter';
-import type { GameEvent, GameEventHandlers } from '@/lib/input/game-events';
+import type { FoundationSource, GameEvent, GameEventHandlers } from '@/lib/input/game-events';
 import { useGameEvents } from '@/lib/input/use-game-events';
 import { useKeyboardInput } from '@/lib/input/use-keyboard-input';
 import { resolvePointerTarget, type PointerTarget } from '@/lib/input/pointer';
@@ -198,7 +198,27 @@ export function KlondikeSolitaireComponent() {
     return true;
   };
 
-  const tryMoveToFoundation = () => {
+  /**
+   * Moves a card to its foundation. With no source named - which is what a
+   * key press and a pad button produce - the current selection is used. A
+   * pointer names the exact card instead, so a double-click works without the
+   * player having to select anything first.
+   *
+   * Only the named card is sent, never the run beneath it, and only when it is
+   * the pile's top card: nothing buried is playable.
+   */
+  const tryMoveToFoundation = (from?: FoundationSource) => {
+    if (from?.kind === 'waste') {
+      return waste.length > 0 && moveToFoundation(waste[0], 0, true);
+    }
+
+    if (from?.kind === 'column') {
+      const pile = tableau[from.column];
+      const isTopCard = from.cardIndex === pile.length - 1;
+      if (!isTopCard) return false;
+      return moveToFoundation(pile[from.cardIndex], from.column, false);
+    }
+
     if (selectedWasteCard && waste.length > 0) {
       return moveToFoundation(waste[0], 0, true);
     } else if (selectedColumn !== null && tableau[selectedColumn].length > 0) {
@@ -294,11 +314,12 @@ export function KlondikeSolitaireComponent() {
   // stay unaware of where an action came from. Card clicks sit inside their
   // column's click target, so they stop propagating: without that, clicking a
   // card would also be read as clicking the column's empty space.
-  const clickTarget = (target: PointerTarget) => (domEvent?: React.MouseEvent) => {
-    domEvent?.stopPropagation();
-    const event = resolvePointerTarget(target);
-    if (event) eventEmitter.emit(event);
-  };
+  const clickTarget = (target: PointerTarget, options: { doubleClick?: boolean } = {}) =>
+    (domEvent?: React.MouseEvent) => {
+      domEvent?.stopPropagation();
+      const event = resolvePointerTarget(target, options.doubleClick);
+      if (event) eventEmitter.emit(event);
+    };
 
   // Every pile stops propagation in its own handler, so a click that reaches
   // the playfield wrapper landed on genuinely empty space: that deselects.
@@ -306,7 +327,7 @@ export function KlondikeSolitaireComponent() {
 
   const gameEventHandlers: GameEventHandlers = {
     draw: whenPlaying(drawCards),
-    foundation: whenPlaying(tryMoveToFoundation),
+    foundation: whenPlaying(({ from }) => tryMoveToFoundation(from)),
     'select-waste': whenPlaying(() => {
       setSelectedWasteCard(true);
       setSelectedColumn(null);
@@ -325,10 +346,16 @@ export function KlondikeSolitaireComponent() {
 
   const focus = gamepad.focus;
 
-  const renderCard = (card: Card, isSelected: boolean = false, onClick?: () => void) => (
+  const renderCard = (
+    card: Card,
+    isSelected: boolean = false,
+    onClick?: () => void,
+    onDoubleClick?: () => void
+  ) => (
     <div
       data-testid={card.faceUp ? "card" : "card-back"}
       onClick={onClick}
+      onDoubleClick={onDoubleClick}
       className={`w-10 h-14 rounded ${
         isSelected ? 'border-2 border-yellow-400' : 'border border-gray-300'
       } ${onClick ? 'cursor-pointer' : ''} ${
@@ -371,7 +398,11 @@ export function KlondikeSolitaireComponent() {
                   {renderCard(
                     wasteCard,
                     selectedWasteCard && wasteCard === waste[0],
-                    clickTarget({ kind: 'waste', isTopCard: k === visibleWasteCards.length - 1 })
+                    clickTarget({ kind: 'waste', isTopCard: k === visibleWasteCards.length - 1 }),
+                    clickTarget(
+                      { kind: 'waste', isTopCard: k === visibleWasteCards.length - 1 },
+                      { doubleClick: true }
+                    )
                   )}
                 </div>
               ))}
@@ -417,7 +448,11 @@ export function KlondikeSolitaireComponent() {
                         column: columnIndex,
                         cardIndex,
                         faceUp: card.faceUp,
-                      })
+                      }),
+                      clickTarget(
+                        { kind: 'tableau', column: columnIndex, cardIndex, faceUp: card.faceUp },
+                        { doubleClick: true }
+                      )
                     )}
                   </div>
                 ))}
@@ -445,6 +480,7 @@ export function KlondikeSolitaireComponent() {
             <li>N: Start a new game</li>
             <li>Esc: Deselect cards</li>
             <li>Click: Pick up a card, drop onto a column, draw from the deck, or deselect</li>
+            <li>Double-click: Send the top waste card or a tableau card to its foundation</li>
           </ul>
         </div>
         <GamepadControls gamepad={gamepad} />
