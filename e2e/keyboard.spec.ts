@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 
 /**
  * Input-layer coverage.
@@ -8,13 +8,14 @@ import { test, expect, type Page } from '@playwright/test';
  *  - keyboard play keeps working after pointer interaction, because the
  *    listener lives on `window` rather than depending on element focus.
  *
- * Where the browser allows it, a genuine second tab is opened and focus is
- * moved between the two with CDP, so the `blur`/`focus` path is exercised for
- * real. Playwright forces focus onto every page by default, so focus emulation
- * is switched off first; without that, `document.hasFocus()` is always true and
- * a tab-switch test would be vacuous. `visibilityState` cannot be driven this
- * way - Chrome keeps every tab `visible` under automation - so the hidden-tab
- * rules are covered with synthetic `visibilitychange` events instead.
+ * One test drives a genuine second tab through CDP, which is Chromium-only:
+ * Playwright forces focus onto every page by default, so focus emulation must
+ * be switched off or `document.hasFocus()` is always true and the switch would
+ * be vacuous. That test is skipped on other browsers rather than failing.
+ * Everywhere else uses synthetic `blur`/`focus`/`visibilitychange` events, which
+ * Chrome under automation never fires on a driven tab switch and which work on
+ * any browser. `visibilityState: hidden` cannot be produced at all under
+ * automation, hence the synthetic events there.
  */
 
 const TOTAL_CARDS = 52;
@@ -67,6 +68,9 @@ async function returnToTab(page: Page) {
  * Opens a second tab and returns a switch that moves real window focus to and
  * from `page`. Both tabs must exist before focus emulation is disabled, or
  * Playwright re-asserts focus on whichever page was created last.
+ *
+ * Requires CDP, so it only runs on Chromium; callers must gate on
+ * `skipWithoutCdp` first.
  */
 async function realTabSwitcher(page: Page) {
   const other = await page.context().newPage();
@@ -90,6 +94,29 @@ async function realTabSwitcher(page: Page) {
   };
 }
 
+/**
+ * Skips the calling test when the browser has no CDP, so a Firefox, WebKit, or
+ * any other non-Chromium engine reports "skipped" instead of a protocol error.
+ *
+ * The check probes the capability rather than the `browserName`, so it also
+ * holds for browsers that misreport their name or lack CDP for another reason.
+ */
+async function skipWithoutCdp(context: BrowserContext, page: Page) {
+  test.skip(
+    !(await supportsCdp(context, page)),
+    'CDP tab switching is Chromium-only; this case is covered on Chromium.'
+  );
+}
+
+async function supportsCdp(context: BrowserContext, page: Page): Promise<boolean> {
+  try {
+    await context.newCDPSession(page);
+    return true;
+  } catch {
+    // Playwright throws "CDP session is only available in Chromium".
+    return false;
+  }
+}
 
 test.describe('keyboard focus', () => {
   test('the board holds keyboard focus as soon as the page loads', async ({ page }) => {
@@ -159,7 +186,12 @@ test.describe('key spam protection', () => {
 });
 
 test.describe('real tab switching', () => {
-  test('keys work after switching to a real second tab and coming back', async ({ page }) => {
+  test('keys work after switching to a real second tab and coming back', async ({
+    page,
+    context,
+  }) => {
+    await skipWithoutCdp(context, page);
+
     await openGame(page);
 
     // Park DOM focus off the board first. Chrome under automation moves only
