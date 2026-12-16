@@ -12,6 +12,8 @@ A Keyboard-controlled Klondike game, built with AI
 - `<F>` Place card in Foundation
 - `<Esc>` De-select
 
+The board takes keyboard focus as soon as the page loads, so there is nothing to click first. Keys are ignored while the tab is inactive, and a key held down when the tab loses focus is released automatically rather than staying stuck. Holding a key does not auto-repeat: each physical press produces exactly one action.
+
 <!-- - `<>` Function -->
 
 ## Getting Started
@@ -39,6 +41,16 @@ dev server redirects `/` to `/klondike-keyboard/` automatically.
 ### Developing
 
 You can start editing the app by modifying `src/App.tsx` and the components in `components/`. The page auto-updates as you edit the file.
+
+Keyboard handling lives in [`lib/input/`](./lib/input), separate from the
+game rules:
+
+- `keymap.ts` is the only place a key is bound to a game event.
+- `emitter.ts` and `game-events.ts` carry typed events (`draw`, `select-column`, ...) to
+  plain handler functions, so the game never reads a `KeyboardEvent` and could be driven
+  by a replay or a test instead.
+- `key-press-guard.ts` suppresses auto-repeat and keys left "down" by a lost `keyup`.
+- `use-keyboard-input.ts` and `use-game-events.ts` connect that layer to React.
 
 ### Testing
 
@@ -88,7 +100,9 @@ This is not provided to "dunk on" AI, but it does represent areas I feel I would
 - [ ] I'm as-yet unsure about how to entice players to play more (borders on gambling) :laugh:  
 - [ ] I would like to de-couple controllers, and perhaps given a seed to predictably shuffle cards, like a command-pattern way to push actions to a stack, so the game can play-through  
 - [ ] There is no way to tell a player they've lost  
-- [ ] I'm pretty sure there is something messing with focus in this  
+- [X] I'm pretty sure there is something messing with focus in this  
+      - The board now takes focus on load, stops reacting while the tab is
+        inactive, and drops keys held when focus is lost.
 - [ ] I'd like to play with Aural announcement to experiment with non-visual interface  
 - [X] After completing the game, I was unable to use the N key, and had to hit the button for "New Game"  
       - I did not tab to it. I used a cursor.  
