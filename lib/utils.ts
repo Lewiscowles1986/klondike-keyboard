@@ -26,3 +26,10 @@ export function getQueryParam(location: Location, name: string): string | null {
   }
   return null;
 }
+
+const RED_SUITS = new Set(['♥', '♦']);
+
+/** True for the two red suits, so card faces and suit glyphs agree on colour. */
+export function isRedSuitCard(suit: string): boolean {
+  return RED_SUITS.has(suit);
+}

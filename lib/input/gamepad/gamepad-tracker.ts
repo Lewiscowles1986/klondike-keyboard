@@ -1,5 +1,6 @@
 import {
   isRepeatable,
+  parseInputKey,
   type GamepadAction,
   type GamepadBindings,
   type GamepadInputKey,
@@ -41,6 +42,19 @@ export type GamepadPollResult = {
   inputs: GamepadSignal[];
   /** Inputs that had a binding at poll time, in press order. */
   actions: GamepadBoundSignal[];
+  /** Every input down as of this frame, for a pad that is being tested. */
+  held: GamepadInputKey[];
+};
+
+export type GamepadTrackerOptions = {
+  /**
+   * Report inputs and held state without acting on any binding.
+   *
+   * The controller screen needs this: it shows what a pad is sending while the
+   * game is not on screen, so a bound button must not quietly draw a card
+   * behind a settings panel.
+   */
+  observe?: boolean;
 };
 
 /** How far a stick must travel before it counts as a direction. */
@@ -54,6 +68,15 @@ type PadState = {
   meta: GamepadMeta;
   /** Inputs down as of the previous poll. */
   down: Set<GamepadInputKey>;
+  /**
+   * Every input this pad has reported since it appeared.
+   *
+   * Kept because a drawing can only guess where a button is: when a pad sends
+   * `button:10` and the drawing has no control for it, that press would
+   * otherwise vanish. The tester lists what has actually been seen, so an
+   * incomplete drawing costs clarity rather than hiding a working button.
+   */
+  seen: Set<GamepadInputKey>;
   /** For repeatable inputs being held: the next time they should fire. */
   nextRepeatAt: Map<GamepadInputKey, number>;
 };
@@ -69,7 +92,22 @@ export type GamepadTracker = {
   disconnect: (index: number) => void;
   /** Forgets every pad, e.g. when the page is hidden. */
   reset: () => void;
+  /** Every input the connected pads have reported, in a stable order. */
+  seenInputs: () => GamepadInputKey[];
 };
+
+/** Orders inputs buttons-first, then by index and direction. */
+export function compareInputs(a: GamepadInputKey, b: GamepadInputKey): number {
+  const left = parseInputKey(a);
+  const right = parseInputKey(b);
+  if (!left || !right) return a.localeCompare(b);
+  if (left.kind !== right.kind) return left.kind === 'button' ? -1 : 1;
+  if (left.index !== right.index) return left.index - right.index;
+  // Only axes reach here.
+  const leftDirection = left.kind === 'axis' ? left.direction : 0;
+  const rightDirection = right.kind === 'axis' ? right.direction : 0;
+  return leftDirection - rightDirection;
+}
 
 function downInputs(snapshot: GamepadSnapshot): GamepadInputKey[] {
   const keys: GamepadInputKey[] = [];
@@ -99,7 +137,10 @@ function downInputs(snapshot: GamepadSnapshot): GamepadInputKey[] {
  * Bindings are read through `getBindings` on every poll, so a remap takes
  * effect on the next frame without rebuilding the tracker (or the loop).
  */
-export function createGamepadTracker(getBindings: () => GamepadBindings): GamepadTracker {
+export function createGamepadTracker(
+  getBindings: () => GamepadBindings,
+  getOptions: () => GamepadTrackerOptions = () => ({})
+): GamepadTracker {
   const pads = new Map<number, PadState>();
   let activeIndex: number | null = null;
 
@@ -112,14 +153,21 @@ export function createGamepadTracker(getBindings: () => GamepadBindings): Gamepa
       lastActiveAt: null,
     },
     down: new Set(),
+    seen: new Set(),
     nextRepeatAt: new Map(),
   });
 
   return {
     poll(snapshots, now) {
       const bindings = getBindings();
+      // Read per frame, like the bindings: the screen that is showing can
+      // change without the tracker - or the loop that drives it - being
+      // rebuilt. Rebuilding would forget which pads had already been
+      // published, so a disconnect could go unnoticed until the next connect.
+      const options = getOptions();
       const inputs: GamepadSignal[] = [];
       const actions: GamepadBoundSignal[] = [];
+      const held: GamepadInputKey[] = [];
       const seen = new Set<number>();
 
       for (const snapshot of snapshots) {
@@ -153,6 +201,13 @@ export function createGamepadTracker(getBindings: () => GamepadBindings): Gamepa
             inputs.push({ input: key, pad: pad.meta });
           }
 
+          held.push(key);
+          pad.seen.add(key);
+
+          // Observe mode mirrors a pad without letting it play: the screen
+          // that shows buttons must not draw a card behind the panel.
+          if (options.observe) continue;
+
           const action = bindings[key];
           if (!action || (!isNew && !shouldRepeat)) continue;
 
@@ -182,7 +237,7 @@ export function createGamepadTracker(getBindings: () => GamepadBindings): Gamepa
         if (!seen.has(index)) pads.delete(index);
       }
 
-      return { inputs, actions };
+      return { inputs, actions, held };
     },
 
     connected() {
@@ -207,6 +262,16 @@ export function createGamepadTracker(getBindings: () => GamepadBindings): Gamepa
     reset() {
       pads.clear();
       activeIndex = null;
+    },
+
+    seenInputs() {
+      const seen = new Set<GamepadInputKey>();
+      for (const pad of pads.values()) {
+        for (const key of pad.seen) seen.add(key);
+      }
+      // Buttons before axes, then by index, so the list does not reshuffle as
+      // the player presses things.
+      return [...seen].sort(compareInputs);
     },
   };
 }

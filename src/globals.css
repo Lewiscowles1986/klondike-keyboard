@@ -3,59 +3,54 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/**
+ * The palette is taken from the artwork in `public/social-preview.png`: a deep
+ * green table lit from above, electric cyan outlines, a warm gold for the
+ * headline, and a near-black violet for the surround.
+ */
 :root {
-  --background: 0 0% 100%;
-  --foreground: 222.2 84% 4.9%;
+  --background: 160 60% 6%;
+  --foreground: 160 20% 96%;
   --card: 0 0% 100%;
   --card-foreground: 222.2 84% 4.9%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 222.2 84% 4.9%;
-  --primary: 222.2 47.4% 11.2%;
-  --primary-foreground: 210 40% 98%;
-  --secondary: 210 40% 96.1%;
-  --secondary-foreground: 222.2 47.4% 11.2%;
-  --muted: 210 40% 96.1%;
-  --muted-foreground: 215.4 16.3% 46.9%;
-  --accent: 210 40% 96.1%;
-  --accent-foreground: 222.2 47.4% 11.2%;
-  --destructive: 0 84.2% 60.2%;
-  --destructive-foreground: 210 40% 98%;
-  --border: 214.3 31.8% 91.4%;
-  --input: 214.3 31.8% 91.4%;
-  --ring: 222.2 84% 4.9%;
-  --chart-1: 12 76% 61%;
-  --chart-2: 173 58% 39%;
-  --chart-3: 197 37% 24%;
-  --chart-4: 43 74% 66%;
-  --chart-5: 27 87% 67%;
-  --radius: 0.5rem;
-}
+  --popover: 160 45% 9%;
+  --popover-foreground: 160 20% 96%;
+  --primary: 182 85% 55%;
+  --primary-foreground: 200 80% 8%;
+  --secondary: 160 30% 16%;
+  --secondary-foreground: 160 20% 96%;
+  --muted: 160 25% 14%;
+  --muted-foreground: 165 18% 70%;
+  --accent: 44 92% 58%;
+  --accent-foreground: 30 60% 10%;
+  --destructive: 0 72% 48%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 165 45% 24%;
+  --input: 165 40% 20%;
+  --ring: 182 85% 55%;
+  --chart-1: 182 85% 55%;
+  --chart-2: 44 92% 58%;
+  --chart-3: 160 60% 40%;
+  --chart-4: 280 60% 65%;
+  --chart-5: 12 76% 61%;
+  --radius: 0.75rem;
 
-.dark {
-  --background: 222.2 84% 4.9%;
-  --foreground: 210 40% 98%;
-  --card: 222.2 84% 4.9%;
-  --card-foreground: 210 40% 98%;
-  --popover: 222.2 84% 4.9%;
-  --popover-foreground: 210 40% 98%;
-  --primary: 210 40% 98%;
-  --primary-foreground: 222.2 47.4% 11.2%;
-  --secondary: 217.2 32.6% 17.5%;
-  --secondary-foreground: 210 40% 98%;
-  --muted: 217.2 32.6% 17.5%;
-  --muted-foreground: 215 20.2% 65.1%;
-  --accent: 217.2 32.6% 17.5%;
-  --accent-foreground: 210 40% 98%;
-  --destructive: 0 62.8% 30.6%;
-  --destructive-foreground: 210 40% 98%;
-  --border: 217.2 32.6% 17.5%;
-  --input: 217.2 32.6% 17.5%;
-  --ring: 212.7 26.8% 83.9%;
-  --chart-1: 220 70% 50%;
-  --chart-2: 160 60% 45%;
-  --chart-3: 30 80% 55%;
-  --chart-4: 280 65% 60%;
-  --chart-5: 340 75% 55%;
+  /* Table and felt, used by the board rather than by shadcn primitives. */
+  --felt: 158 55% 17%;
+  --felt-light: 158 48% 23%;
+  --felt-dark: 161 62% 8%;
+  --felt-edge: 162 70% 30%;
+
+  /* Neon accents that echo the outline glow around the artwork's devices. */
+  --neon-cyan: 184 92% 62%;
+  --neon-gold: 43 96% 62%;
+  --neon-magenta: 300 80% 68%;
+
+  /* A card is 10x14 units of 4px; every surface scales from these. */
+  --card-width: 4.4rem;
+  --card-height: 6.16rem;
+  /* How far each lower card peeks out below the one above it. */
+  --card-fan: 1.55rem;
 }
 
 @theme inline {
@@ -83,6 +78,11 @@
   --color-chart-3: hsl(var(--chart-3));
   --color-chart-4: hsl(var(--chart-4));
   --color-chart-5: hsl(var(--chart-5));
+  --color-felt: hsl(var(--felt));
+  --color-felt-light: hsl(var(--felt-light));
+  --color-felt-dark: hsl(var(--felt-dark));
+  --color-neon-cyan: hsl(var(--neon-cyan));
+  --color-neon-gold: hsl(var(--neon-gold));
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
@@ -92,17 +92,243 @@
   * {
     border-color: hsl(var(--border));
   }
+  html {
+    /* The felt fills the phone screen instead of leaving white gutters. */
+    background-color: hsl(var(--felt-dark));
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
   body {
-    background-color: hsl(var(--background));
+    background-color: hsl(var(--felt-dark));
     color: hsl(var(--foreground));
     font-family: Arial, Helvetica, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* A standalone iOS app must not rubber-band the board out of view. */
+    overscroll-behavior-y: contain;
+  }
+  /* Every interactive surface is a fingertip target on a phone. */
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+}
+
+@layer components {
+  /**
+   * The table: a radial pool of light over a dark felt, with the vignette and
+   * faint grid lines the artwork uses. Sizing is intrinsic so it fills any
+   * viewport without a fixed aspect ratio.
+   */
+  .table-surface {
+    background-color: hsl(var(--felt));
+    background-image:
+      radial-gradient(
+        ellipse 120% 90% at 50% 0%,
+        hsl(var(--felt-light) / 0.95) 0%,
+        hsl(var(--felt) / 0.6) 45%,
+        transparent 75%
+      ),
+      linear-gradient(
+        180deg,
+        hsl(var(--felt-light) / 0.55) 0%,
+        hsl(var(--felt)) 45%,
+        hsl(var(--felt-dark)) 100%
+      ),
+      repeating-linear-gradient(
+        0deg,
+        hsl(var(--neon-cyan) / 0.05) 0 1px,
+        transparent 1px 48px
+      ),
+      repeating-linear-gradient(
+        90deg,
+        hsl(var(--neon-cyan) / 0.05) 0 1px,
+        transparent 1px 48px
+      );
+    box-shadow:
+      inset 0 0 0 1px hsl(var(--felt-edge) / 0.65),
+      inset 0 18px 48px -24px hsl(var(--neon-cyan) / 0.35),
+      0 30px 60px -30px hsl(0 0% 0% / 0.9);
+  }
+
+  /* A card, sized from the shared custom properties. */
+  .card-face {
+    width: var(--card-width);
+    height: var(--card-height);
+    border-radius: calc(var(--radius) * 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
+    transition:
+      transform 120ms ease,
+      box-shadow 120ms ease,
+      border-color 120ms ease;
+  }
+
+  .card-face-up {
+    background-image: linear-gradient(
+      160deg,
+      hsl(0 0% 100%) 0%,
+      hsl(45 40% 97%) 55%,
+      hsl(40 30% 92%) 100%
+    );
+    box-shadow:
+      inset 0 0 0 1px hsl(0 0% 0% / 0.12),
+      0 1px 0 hsl(0 0% 100% / 0.8) inset,
+      0 6px 12px -8px hsl(0 0% 0% / 0.8);
+  }
+
+  /* The back is a lattice over deep blue, like the artwork's deck. */
+  .card-face-down {
+    background-color: hsl(222 66% 34%);
+    background-image:
+      repeating-linear-gradient(
+        45deg,
+        hsl(222 80% 62% / 0.55) 0 2px,
+        transparent 2px 7px
+      ),
+      repeating-linear-gradient(
+        -45deg,
+        hsl(222 80% 62% / 0.55) 0 2px,
+        transparent 2px 7px
+      ),
+      linear-gradient(165deg, hsl(222 70% 42%) 0%, hsl(224 70% 26%) 100%);
+    box-shadow:
+      inset 0 0 0 2px hsl(210 100% 92% / 0.75),
+      inset 0 0 0 3px hsl(222 70% 26%),
+      0 6px 12px -8px hsl(0 0% 0% / 0.8);
+  }
+
+  .card-selected {
+    box-shadow:
+      0 0 0 2px hsl(var(--neon-gold)),
+      0 0 18px 2px hsl(var(--neon-gold) / 0.55);
+    transform: translateY(-2px);
+  }
+
+  /* A pile outline: dashed and unlit until something lands in it. */
+  .pile-slot {
+    width: var(--card-width);
+    height: var(--card-height);
+    border-radius: calc(var(--radius) * 0.7);
+    border: 1px dashed hsl(var(--neon-cyan) / 0.4);
+    background-color: hsl(var(--felt-dark) / 0.45);
+    box-shadow: inset 0 0 18px hsl(var(--neon-cyan) / 0.08);
+  }
+
+  .pile-focused {
+    box-shadow:
+      0 0 0 2px hsl(var(--neon-cyan)),
+      0 0 22px 2px hsl(var(--neon-cyan) / 0.5);
+  }
+
+  /* Gold used for the wordmark and other "arcade cabinet" accents. */
+  .text-gold {
+    color: hsl(var(--neon-gold));
+  }
+
+  .glow-cyan {
+    box-shadow: 0 0 24px -6px hsl(var(--neon-cyan) / 0.8);
+  }
+}
+
+/*
+ * Card sizing.
+ *
+ * Deliberately unlayered. A `@media` block inside `@layer components` loses to
+ * the unlayered `:root` that declares the defaults, so the responsive sizes
+ * would never win - the whole table would stay desktop-sized on a phone.
+ */
+/*
+ * The card columns must fit the smallest phone without horizontal scrolling.
+ * Seven columns plus gaps must fit 320px, so the CSS variables are narrowed
+ * rather than each element carrying its own breakpoint.
+ */
+@media (max-width: 420px) {
+  :root {
+    --card-width: 2.6rem;
+    --card-height: 3.64rem;
+    --card-fan: 1.15rem;
+  }
+}
+
+@media (min-width: 421px) and (max-width: 640px) {
+  :root {
+    --card-width: 3.2rem;
+    --card-height: 4.48rem;
+    --card-fan: 1.4rem;
+  }
+}
+
+@media (min-width: 641px) and (max-width: 900px) {
+  :root {
+    --card-width: 3.9rem;
+    --card-height: 5.46rem;
+    --card-fan: 1.55rem;
+  }
+}
+
+@media (min-width: 901px) {
+  :root {
+    --card-width: 4.4rem;
+    --card-height: 6.16rem;
+    --card-fan: 1.7rem;
+  }
+}
+
+/*
+ * Short landscape screens (a phone held sideways, or a tablet on a stand)
+ * have less vertical room for a fan. Compressing it keeps a full tableau on
+ * screen without scrolling.
+ */
+@media (max-height: 520px) and (orientation: landscape) {
+  :root {
+    --card-width: 2.6rem;
+    --card-height: 3.64rem;
+    --card-fan: 0.85rem;
+  }
+
+  /* The wordmark is two lines tall, which is a card's height here. */
+  .landscape-compact {
+    display: none;
+  }
+
+  /*
+   * The chrome is what pushes a short landscape screen past the viewport, not
+   * the table, so it is the chrome that is tightened. Scrolling is still
+   * available as a fallback, but a full hand should fit without it.
+   */
+  .landscape-tight {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+    gap: 0.25rem;
   }
 }
 
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+  /* Safe-area padding for standalone iOS, where the home indicator overlaps. */
+  .pb-safe {
+    padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+  }
+  .pt-safe {
+    padding-top: max(env(safe-area-inset-top), 0.5rem);
+  }
+}
+
+/*
+ * Pad controls are SVG groups rather than buttons, so the browser's focus ring
+ * does not apply. They are still keyboard-operable (the overlay spells out
+ * Enter and Space), so they need a visible focus state of their own.
+ */
+@layer components {
+  .pad-control:focus-visible {
+    outline: 2px solid hsl(var(--neon-gold));
+    outline-offset: 3px;
+    border-radius: 6px;
   }
 }

@@ -49,7 +49,7 @@ test('drawing in 1-card mode removes one card from the deck and adds it to the w
 test('drawing in 3-card mode removes three cards from the deck and shows three in the waste', async ({
   page,
 }) => {
-  await page.getByRole('button', { name: '3-Card' }).click();
+  await page.getByTestId('toolbar-mode').click();
   await focusBoard(page);
   await expect(deck(page)).toHaveText(String(STARTING_DECK));
 
@@ -87,11 +87,11 @@ test('w selects the top waste card and Esc deselects it', async ({ page }) => {
   await page.keyboard.press('w');
 
   const wasteCard = page.getByTestId('waste-card').first().getByTestId('card');
-  await expect(wasteCard).toHaveClass(/border-yellow-400/);
+  await expect(wasteCard).toHaveAttribute('data-selected', 'true');
 
   await page.keyboard.press('Escape');
 
-  await expect(wasteCard).not.toHaveClass(/border-yellow-400/);
+  await expect(wasteCard).not.toHaveAttribute('data-selected', 'true');
 });
 
 test('a number key selects a face-up tableau card and Esc deselects it', async ({ page }) => {
@@ -100,10 +100,10 @@ test('a number key selects a face-up tableau card and Esc deselects it', async (
   // Column 1 always has exactly one card, and it is dealt face up.
   await page.keyboard.press('1');
   const card = page.getByTestId('tableau-0').getByTestId('card').first();
-  await expect(card).toHaveClass(/border-yellow-400/);
+  await expect(card).toHaveAttribute('data-selected', 'true');
 
   await page.keyboard.press('Escape');
-  await expect(card).not.toHaveClass(/border-yellow-400/);
+  await expect(card).not.toHaveAttribute('data-selected', 'true');
 });
 
 test('drawing through the whole deck offers a recycle, which returns the waste to the deck', async ({
@@ -115,7 +115,8 @@ test('drawing through the whole deck offers a recycle, which returns the waste t
   for (let i = 0; i < STARTING_DECK; i++) {
     await page.keyboard.press('d');
   }
-  await expect(deck(page)).toHaveText('R');
+  // The deck shows a recycle affordance rather than a count once it is empty.
+  await expect(deck(page)).toHaveAttribute('aria-label', /Recycle/);
 
   // Drawing from an empty deck recycles the waste back into it.
   await page.keyboard.press('d');
@@ -127,8 +128,15 @@ test('the win overlay is absent during normal play', async ({ page }) => {
   await expect(page.getByTestId('win-overlay')).toHaveCount(0);
 });
 
-test('renders the keyboard controls reference', async ({ page }) => {
-  await expect(page.getByText('Controls:', { exact: false })).toBeVisible();
-  await expect(page.getByText(/D: Draw card/)).toBeVisible();
-  await expect(page.getByText(/N: Start a new game/)).toBeVisible();
+test('documents the keys on the settings screen, not over the table', async ({ page }) => {
+  // The reference used to sit under the board, which squeezed the table on a
+  // phone. It now has a screen of its own.
+  await expect(page.getByText('Controls:', { exact: false })).toHaveCount(0);
+
+  await page.getByTestId('nav-desktop-settings').click();
+  await expect(page.getByTestId('app')).toHaveAttribute('data-screen', 'settings');
+
+  await expect(page.getByText('Draw card(s)')).toBeVisible();
+  await expect(page.getByText('Start a new game')).toBeVisible();
+  await expect(page.getByText('Select the top waste card')).toBeVisible();
 });
