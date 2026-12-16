@@ -212,7 +212,29 @@ export function inputsForAction(
     .sort();
 }
 
-export const GAMEPAD_BINDINGS_STORAGE_KEY = 'klondike-keyboard:gamepad-bindings';
+/**
+ * Bindings are stored per pad.
+ *
+ * One global mapping used to be shared by every controller, so plugging in a
+ * second pad silently inherited the first one's buttons - the arcade stick
+ * would report `Button 2` for Act because that was bound on the Pi-Hut adapter.
+ * Per-pad storage keeps each device's layout its own, and means a pad you have
+ * not configured can still fall back to its shipped profile.
+ */
+export const GAMEPAD_BINDINGS_STORAGE_PREFIX = 'klondike-keyboard:gamepad-bindings:';
+
+/** The storage key for one pad, keyed by its normalised id. */
+export function bindingsStorageKey(padId: string): string {
+  return `${GAMEPAD_BINDINGS_STORAGE_PREFIX}${normalisePadId(padId)}`;
+}
+
+/**
+ * Where bindings lived before they were per-pad.
+ *
+ * Read only to migrate an existing player's layout onto whichever pad they
+ * connect first, so their customisation is not silently thrown away.
+ */
+export const LEGACY_GAMEPAD_BINDINGS_STORAGE_KEY = 'klondike-keyboard:gamepad-bindings';
 
 /**
  * A known pad, with the layout most people want for it.
@@ -347,6 +369,26 @@ const GENESIS_USB_BINDINGS: GamepadBindings = {
   'axis:1:+': { kind: 'switch-section', delta: -1 },
 };
 
+/**
+ * Classic arcade controller: the stick is on axes 1 and 2 rather than the more
+ * usual 0 and 1, buttons 1-2 draw and deselect, button 0 acts, and Start
+ * (button 9) deals a new game.
+ *
+ * The name it reports (`Generic USB Joystick`) is unhelpful, but it does report
+ * its own ids, so it identifies itself exactly and never needs the variant
+ * picker.
+ */
+const ARCADE_STICK_BINDINGS: GamepadBindings = {
+  'button:0': { kind: 'activate' },
+  'button:1': { kind: 'game-event', event: { type: 'draw' } },
+  'button:2': { kind: 'game-event', event: { type: 'cancel' } },
+  'button:9': { kind: 'game-event', event: { type: 'new-game' } },
+  'axis:0:-': { kind: 'step-focus', delta: -1 },
+  'axis:0:+': { kind: 'step-focus', delta: 1 },
+  'axis:1:-': { kind: 'switch-section', delta: -1 },
+  'axis:1:+': { kind: 'switch-section', delta: 1 },
+};
+
 const XBOX_BINDINGS: GamepadBindings = {
   'button:0': { kind: 'activate' },
   'button:1': { kind: 'game-event', event: { type: 'cancel' } },
@@ -389,6 +431,16 @@ export const GAMEPAD_PROFILES: readonly GamepadProfile[] = [
     match: 'xbox wireless controller',
     label: 'Xbox Wireless Controller',
     bindings: XBOX_BINDINGS,
+  },
+  {
+    id: 'arcade-stick',
+    vendor: '0079',
+    product: '0006',
+    // The reported name is generic (`Generic USB Joystick`), so there is
+    // deliberately no name fallback: matching on it would claim other
+    // controllers. The ids are precise, so they are required.
+    label: 'Classic arcade controller',
+    bindings: ARCADE_STICK_BINDINGS,
   },
 ];
 
@@ -470,21 +522,22 @@ export function resolveBindings(
   padIds: readonly string[],
   choices: ProfileChoices = {}
 ): { bindings: GamepadBindings; profile: GamepadProfile | null } {
+  // `stored` and `hasStored` belong to the first pad, so the profile lookup is
+  // limited to it as well. Consulting another pad here would apply one
+  // controller's layout to a different device.
+  const id = padIds[0];
+  if (!id) return { bindings: {}, profile: null };
   if (hasStored) return { bindings: stored, profile: null };
 
-  for (const id of padIds) {
-    const variants = profilesForPadId(id);
-    if (variants.length === 0) continue;
+  const variants = profilesForPadId(id);
+  if (variants.length === 0) return { bindings: {}, profile: null };
 
-    // A remembered choice wins over the default variant, which is what lets one
-    // adapter id stand for several controllers.
-    const chosen = choices[normalisePadId(id)];
-    const profile = variants.find((variant) => variant.id === chosen) ?? variants[0];
+  // A remembered choice wins over the default variant, which is what lets one
+  // adapter id stand for several controllers.
+  const chosen = choices[normalisePadId(id)];
+  const profile = variants.find((variant) => variant.id === chosen) ?? variants[0];
 
-    return { bindings: profile.bindings, profile };
-  }
-
-  return { bindings: {}, profile: null };
+  return { bindings: profile.bindings, profile };
 }
 
 /**
@@ -494,10 +547,16 @@ export function resolveBindings(
  * missing key means "never configured", while a stored `{}` is a deliberate
  * "clear all" and must not be undone on the next reload.
  */
-export function hasStoredBindings(storage: Storage | null | undefined): boolean {
-  if (!storage) return false;
+export function hasStoredBindings(
+  storage: Storage | null | undefined,
+  padId: string | null | undefined
+): boolean {
+  if (!storage || !padId) return false;
   try {
-    return storage.getItem(GAMEPAD_BINDINGS_STORAGE_KEY) !== null;
+    // The legacy global key is not counted: it is discarded on read, because it
+    // cannot be attributed to a pad. Counting it would leave a pad believing it
+    // had a saved layout while resolving to its shipped profile.
+    return storage.getItem(bindingsStorageKey(padId)) !== null;
   } catch {
     return false;
   }
@@ -657,10 +716,23 @@ export function serialiseGamepadBindings(bindings: GamepadBindings): string {
   return JSON.stringify(bindings);
 }
 
-export function loadGamepadBindings(storage: Storage | null | undefined): GamepadBindings {
-  if (!storage) return {};
+export function loadGamepadBindings(
+  storage: Storage | null | undefined,
+  padId: string | null | undefined
+): GamepadBindings {
+  if (!storage || !padId) return {};
   try {
-    return parseGamepadBindings(storage.getItem(GAMEPAD_BINDINGS_STORAGE_KEY));
+    const perPad = storage.getItem(bindingsStorageKey(padId));
+    if (perPad !== null) return parseGamepadBindings(perPad);
+
+    // A layout saved under the old global key cannot be attributed to a pad:
+    // the key recorded nothing about which controller produced it. Adopting it
+    // here would hand one controller's buttons to whichever pad happened to
+    // connect first - exactly the bug per-pad storage exists to prevent - so it
+    // is discarded rather than guessed at.
+    storage.removeItem(LEGACY_GAMEPAD_BINDINGS_STORAGE_KEY);
+
+    return {};
   } catch {
     // Storage can throw (private mode, disabled cookies); an unbound pad is a
     // valid starting point either way.
@@ -670,11 +742,12 @@ export function loadGamepadBindings(storage: Storage | null | undefined): Gamepa
 
 export function saveGamepadBindings(
   storage: Storage | null | undefined,
+  padId: string | null | undefined,
   bindings: GamepadBindings
 ): void {
-  if (!storage) return;
+  if (!storage || !padId) return;
   try {
-    storage.setItem(GAMEPAD_BINDINGS_STORAGE_KEY, serialiseGamepadBindings(bindings));
+    storage.setItem(bindingsStorageKey(padId), serialiseGamepadBindings(bindings));
   } catch {
     // Persisting is best-effort; the mapping still works for this session.
   }

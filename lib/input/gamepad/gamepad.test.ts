@@ -4,8 +4,9 @@ import {
   describeInput,
   FOCUS_RING,
   focusRingIndex,
-  GAMEPAD_BINDINGS_STORAGE_KEY,
+  bindingsStorageKey,
   hasStoredBindings,
+  LEGACY_GAMEPAD_BINDINGS_STORAGE_KEY,
   normalisePadId,
   parseHardwareIds,
   parseProfileChoices,
@@ -53,6 +54,21 @@ function pad(
       value: pressed.has(index) ? 1 : 0,
     })),
     axes: overrides.axes ?? [0, 0, 0, 0],
+  };
+}
+
+/** A `Storage` backed by a Map, for tests that need to persist things. */
+function memoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear: () => store.clear(),
+    key: (index: number) => [...store.keys()][index] ?? null,
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => void store.set(key, value),
+    removeItem: (key: string) => void store.delete(key),
   };
 }
 
@@ -192,8 +208,40 @@ describe('bindings', () => {
       removeItem: () => undefined,
     };
 
-    expect(loadGamepadBindings(hostile)).toEqual({});
-    expect(() => saveGamepadBindings(hostile, {})).not.toThrow();
+    expect(loadGamepadBindings(hostile, 'Pad A')).toEqual({});
+    expect(() => saveGamepadBindings(hostile, 'Pad A', {})).not.toThrow();
+  });
+
+  it('keeps each pad\'s layout separate', () => {
+    // The bug this fixes: a stick plugged in after a SNES pad inherited the
+    // SNES buttons, because one mapping was shared by every device.
+    const storage = memoryStorage();
+
+    saveGamepadBindings(storage, 'Pad A', assignBinding({}, 'button:2', DRAW));
+    saveGamepadBindings(storage, 'Pad B', assignBinding({}, 'button:0', DRAW));
+
+    expect(loadGamepadBindings(storage, 'Pad A')).toEqual({ 'button:2': DRAW });
+    expect(loadGamepadBindings(storage, 'Pad B')).toEqual({ 'button:0': DRAW });
+    // A pad that was never configured has nothing, so its profile applies.
+    expect(loadGamepadBindings(storage, 'Pad C')).toEqual({});
+    expect(hasStoredBindings(storage, 'Pad C')).toBe(false);
+  });
+
+  it('discards a layout saved by the old global key rather than misattributing it', () => {
+    // The old key recorded no pad, so it cannot be attributed. Adopting it gave
+    // one controller's buttons to whichever pad connected first; the shipped
+    // profile is the safer answer.
+    const storage = memoryStorage();
+    storage.setItem(LEGACY_GAMEPAD_BINDINGS_STORAGE_KEY, JSON.stringify({ 'button:4': DRAW }));
+
+    expect(loadGamepadBindings(storage, 'Pad A')).toEqual({});
+    expect(storage.getItem(LEGACY_GAMEPAD_BINDINGS_STORAGE_KEY)).toBeNull();
+
+    // No pad is left believing it has a saved mapping, so every pad falls back
+    // to its own shipped profile.
+    expect(hasStoredBindings(storage, 'Pad A')).toBe(false);
+    expect(loadGamepadBindings(storage, 'Pad B')).toEqual({});
+    expect(hasStoredBindings(storage, 'Pad B')).toBe(false);
   });
 
   it('distinguishes "never configured" from "deliberately cleared"', () => {
@@ -207,12 +255,12 @@ describe('bindings', () => {
       removeItem: (key: string) => void store.delete(key),
     } satisfies Storage;
 
-    expect(hasStoredBindings(storage)).toBe(false);
+    expect(hasStoredBindings(storage, 'Pad A')).toBe(false);
 
     // What "Clear all" writes: an empty mapping, not a missing key.
-    storage.setItem(GAMEPAD_BINDINGS_STORAGE_KEY, '{}');
+    storage.setItem(bindingsStorageKey('Pad A'), '{}');
 
-    expect(hasStoredBindings(storage)).toBe(true);
+    expect(hasStoredBindings(storage, 'Pad A')).toBe(true);
   });
 
   it('reports no stored mapping when storage throws', () => {
@@ -222,7 +270,7 @@ describe('bindings', () => {
       },
     } as unknown as Storage;
 
-    expect(hasStoredBindings(hostile)).toBe(false);
+    expect(hasStoredBindings(hostile, 'Pad A')).toBe(false);
   });
 
   it('persists and reloads through storage', () => {
@@ -237,9 +285,9 @@ describe('bindings', () => {
     } satisfies Storage;
 
     const bindings = assignBinding({}, 'button:5', DRAW);
-    saveGamepadBindings(storage, bindings);
+    saveGamepadBindings(storage, 'Pad A', bindings);
 
-    expect(loadGamepadBindings(storage)).toEqual(bindings);
+    expect(loadGamepadBindings(storage, 'Pad A')).toEqual(bindings);
   });
 
   it('binds only the actions a cursor cannot express', () => {
@@ -382,9 +430,14 @@ describe('pad profiles', () => {
     expect(resolveBindings({}, false, [])).toEqual({ bindings: {}, profile: null });
   });
 
-  it('finds the Xbox pad even when another pad is listed first', () => {
-    const resolved = resolveBindings({}, false, ['Sony DualSense (STANDARD GAMEPAD)', XBOX]);
-    expect(resolved.profile?.label).toBe('Xbox Wireless Controller');
+  it('resolves only the pad in play, not whichever pad happens to be connected', () => {
+    // The bindings belong to the first pad, so the profile must too. Scanning
+    // the rest would apply one controller's layout to a different device.
+    expect(
+      resolveBindings({}, false, ['Sony DualSense (STANDARD GAMEPAD)', XBOX]).profile
+    ).toBeNull();
+    expect(resolveBindings({}, false, [XBOX, 'Sony DualSense (STANDARD GAMEPAD)']).profile?.label)
+      .toBe('Xbox Wireless Controller');
   });
 
   it('never overrides a saved mapping, even with the Xbox pad connected', () => {
@@ -399,6 +452,36 @@ describe('pad profiles', () => {
     // An empty object is indistinguishable from a fresh install in memory, so
     // the distinction is storage presence - which `hasStored` carries.
     expect(resolveBindings({}, true, [XBOX])).toEqual({ bindings: {}, profile: null });
+  });
+});
+
+describe('the classic arcade controller', () => {
+  const STICK = 'Generic USB Joystick (STANDARD GAMEPAD Vendor: 0079 Product: 0006)';
+
+  it('matches on its own ids, with no ambiguity to resolve', () => {
+    const profiles = profilesForPadId(STICK);
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0].label).toBe('Classic arcade controller');
+  });
+
+  it('ships the stick layout, whose axes are 1 and 2 rather than 0 and 1', () => {
+    expect(profileForPadId(STICK)?.bindings).toEqual({
+      'button:0': { kind: 'activate' },
+      'button:1': { kind: 'game-event', event: { type: 'draw' } },
+      'button:2': { kind: 'game-event', event: { type: 'cancel' } },
+      'button:9': { kind: 'game-event', event: { type: 'new-game' } },
+      'axis:1:-': { kind: 'step-focus', delta: -1 },
+      'axis:1:+': { kind: 'step-focus', delta: 1 },
+      'axis:2:-': { kind: 'switch-section', delta: -1 },
+      'axis:2:+': { kind: 'switch-section', delta: 1 },
+    });
+  });
+
+  it('does not match on its generic name alone', () => {
+    // `Generic USB Joystick` would claim unrelated pads, so the name is not a
+    // fallback here the way it is for the Pi-Hut adapter.
+    expect(profileForPadId('Generic USB Joystick')).toBeNull();
+    expect(profileForPadId('Generic USB Joystick (Vendor: 1234 Product: 5678)')).toBeNull();
   });
 });
 

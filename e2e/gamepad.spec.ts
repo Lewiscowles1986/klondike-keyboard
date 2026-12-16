@@ -31,7 +31,23 @@ const STARTING_DECK = TOTAL_CARDS - TABLEAU_CARDS;
 const board = (page: Page) => page.getByTestId('board');
 const deck = (page: Page) => page.getByTestId('deck');
 
-const PAD_BINDINGS_STORAGE_KEY = 'klondike-keyboard:gamepad-bindings';
+const PAD_BINDINGS_STORAGE_PREFIX = 'klondike-keyboard:gamepad-bindings:';
+
+/**
+ * The storage key for one pad, mirroring `bindingsStorageKey`.
+ *
+ * Normalisation is repeated here rather than imported so the tests do not
+ * depend on the very function they are meant to check.
+ */
+function bindingsKey(padId: string): string {
+  const normalised = padId
+    .toLowerCase()
+    .replace(/\s*\(?\s*vendor:\s*[0-9a-f]+.*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\($/, '');
+  return `${PAD_BINDINGS_STORAGE_PREFIX}${normalised}`;
+}
 
 /**
  * Installs the scriptable pad. Kept separate from navigation so a test can add
@@ -119,7 +135,7 @@ async function openPadBindings(
     ([key, mapping]) => {
       localStorage.setItem(key, mapping);
     },
-    [PAD_BINDINGS_STORAGE_KEY, JSON.stringify(bindings)] as const
+    [bindingsKey(padId), JSON.stringify(bindings)] as const
   );
 
   await page.goto(url);
@@ -1174,6 +1190,108 @@ test.describe('shipped pad profiles', () => {
 
       await press(page, 2);
       await expect(page.getByTestId('gamepad-profile-choice')).toBeVisible();
+    });
+  });
+
+  test('each pad keeps its own layout, so a new pad is not misread', async ({ page }) => {
+    // The reported bug: a mapping saved while using the Pi-Hut adapter was
+    // applied to the arcade stick too, so the stick showed Button 2 for Act
+    // and looked unconfigured. Layouts are now stored per pad.
+    await installPad(page, 'usb gamepad            (Vendor: 0810 Product: e501)');
+    await page.addInitScript(([key, mapping]) => {
+      localStorage.setItem(key, mapping);
+    }, [
+      bindingsKey('usb gamepad            (Vendor: 0810 Product: e501)'),
+      JSON.stringify({ 'button:3': { kind: 'game-event', event: { type: 'draw' } } }),
+    ] as const);
+    await page.goto('/');
+    await expect(board(page)).toBeVisible();
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Button 3');
+
+    // Now swap in the arcade stick. Its own shipped layout must apply.
+    await page.addInitScript(() => sessionStorage.setItem('swapped', '1'));
+    await page.evaluate(() => {
+      const pressed = new Set<number>();
+      const stick = {
+        index: 0,
+        id: 'Generic USB Joystick (STANDARD GAMEPAD Vendor: 0079 Product: 0006)',
+        mapping: 'standard',
+        connected: true,
+        buttons: Array.from({ length: 17 }, (_, i) => ({
+          get pressed() {
+            return pressed.has(i);
+          },
+          get value() {
+            return pressed.has(i) ? 1 : 0;
+          },
+        })),
+        axes: [0, 0, 0, 0],
+      };
+      Object.defineProperty(navigator, 'getGamepads', {
+        configurable: true,
+        value: () => [stick],
+      });
+      (window as unknown as PadWindow).__pad.press = (i) => void pressed.add(i);
+      (window as unknown as PadWindow).__pad.release = (i) => void pressed.delete(i);
+      window.dispatchEvent(new Event('gamepaddisconnected'));
+      window.dispatchEvent(new Event('gamepadconnected'));
+    });
+
+    await expect(page.getByTestId('gamepad-binding-draw')).toHaveText('Button 1');
+    await expect(page.getByTestId('gamepad-profile')).toContainText('Classic arcade controller');
+  });
+
+  test.describe('the classic arcade controller', () => {
+    const STICK = 'Generic USB Joystick (STANDARD GAMEPAD Vendor: 0079 Product: 0006)';
+
+    test('is playable without configuring anything, and needs no picker', async ({ page }) => {
+      await openWithDefaultPad(page, STICK, '/?resumeSeed=17');
+
+      // It reports its own ids, so there is nothing to disambiguate.
+      await expect(page.getByTestId('gamepad-profile-choice')).toHaveCount(0);
+      await expect(page.getByTestId('gamepad-profile')).toContainText('Classic arcade controller');
+      await expect(page.getByTestId('gamepad-binding-activate')).toHaveText('Button 0');
+
+      // Button 1 draws.
+      await press(page, 1);
+      await release(page, 1);
+      await expect(deck(page)).toHaveText(String(STARTING_DECK - 1));
+
+      // Button 0 picks up column 1; the stick steps; button 0 moves it.
+      await press(page, 0);
+      await release(page, 0);
+      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, 0.9));
+      await nextFrame(page);
+      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, 0));
+      await nextFrame(page);
+      await press(page, 0);
+      await release(page, 0);
+
+      await expect(page.getByTestId('tableau-1').getByTestId('card').last()).toHaveText('6♦');
+    });
+
+    test('axis 2 jumps sections while axis 1 steps piles', async ({ page }) => {
+      await openWithDefaultPad(page, STICK);
+
+      // Axis 1 steps: from column 1 back to the waste.
+      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, -0.9));
+      await nextFrame(page);
+      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, 0));
+      await nextFrame(page);
+      await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
+
+      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, -0.9));
+      await nextFrame(page);
+      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(1, 0));
+      await nextFrame(page);
+      await expect(page.getByTestId('waste')).toHaveClass(/ring-sky-500/);
+
+      // Axis 2 jumps: forward from the waste is the tableau.
+      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(2, 0.9));
+      await nextFrame(page);
+      await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(2, 0));
+      await nextFrame(page);
+      await expect(page.getByTestId('tableau-0')).toHaveClass(/ring-sky-500/);
     });
   });
 

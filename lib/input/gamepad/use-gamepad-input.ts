@@ -203,13 +203,19 @@ export function useGamepadInput(
   const supported =
     typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function';
 
-  const [storedBindings, setStoredBindings] = useState<GamepadBindings>(() =>
-    loadGamepadBindings(storage())
-  );
-  const [hasStored, setHasStored] = useState<boolean>(() => hasStoredBindings(storage()));
   const [profileChoices, setProfileChoices] = useState<ProfileChoices>(() =>
     loadProfileChoices(storage())
   );
+  /**
+   * The player's own layouts, one per pad. Keyed by the pad id so two
+   * controllers never share a mapping - the reason an arcade stick used to
+   * inherit the buttons of a pad that was bound earlier.
+   *
+   * Bindings are read straight from storage rather than mirrored into state:
+   * pads appear and disappear at any time, and every read happens during the
+   * poll that needs it.
+   */
+  const [bindingsRevision, setBindingsRevision] = useState(0);
   const [pads, setPads] = useState<GamepadMeta[]>([]);
   const [activePad, setActivePad] = useState<GamepadMeta | null>(null);
   const [focus, setFocus] = useState<GamepadFocus | null>(null);
@@ -225,10 +231,27 @@ export function useGamepadInput(
    * it exists, so waiting for `activePad` would swallow that press.
    */
   const connectedPadIds = useMemo(() => pads.map((pad) => pad.id), [pads]);
-  const resolved = useMemo(
-    () => resolveBindings(storedBindings, hasStored, connectedPadIds, profileChoices),
-    [storedBindings, hasStored, connectedPadIds, profileChoices]
-  );
+
+  /**
+   * The pad whose layout is in effect. Its bindings are the ones the panel
+   * shows and the tracker uses.
+   */
+  const padId = connectedPadIds[0] ?? null;
+
+  const resolved = useMemo(() => {
+    // Referenced so the dependency is real to readers and to the linter: an
+    // edit bumps the revision, which is what re-reads storage. Without this the
+    // layout would be read once per pad and never refresh after a rebind.
+    void bindingsRevision;
+
+    const stored = loadGamepadBindings(storage(), padId);
+    return resolveBindings(
+      stored,
+      hasStoredBindings(storage(), padId),
+      connectedPadIds,
+      profileChoices
+    );
+  }, [padId, connectedPadIds, profileChoices, bindingsRevision]);
   const bindings: GamepadBindings = resolved.bindings;
   const profile = resolved.profile;
 
@@ -266,8 +289,7 @@ export function useGamepadInput(
   }, [connectedPadIds, profileChoices]);
 
   const bindingsRef = useRef(bindings);
-  const storedRef = useRef(storedBindings);
-  const hasStoredRef = useRef(hasStored);
+  const padIdRef = useRef<string | null>(padId);
   const choicesRef = useRef(profileChoices);
   const listeningRef = useRef<GamepadActionId | null>(null);
   const focusRef = useRef<GamepadFocus | null>(null);
@@ -277,10 +299,9 @@ export function useGamepadInput(
   }, [bindings]);
 
   useEffect(() => {
-    storedRef.current = storedBindings;
-    hasStoredRef.current = hasStored;
     choicesRef.current = profileChoices;
-  }, [storedBindings, hasStored, profileChoices]);
+    padIdRef.current = padId;
+  }, [profileChoices, padId]);
 
   useEffect(() => {
     listeningRef.current = listeningFor;
@@ -300,14 +321,16 @@ export function useGamepadInput(
 
   /**
    * Every edit goes through here, which is what makes a choice stick: the
-   * first change writes a mapping to storage, and from then on the shipped
-   * profile is never used again - even if the mapping written is empty.
+   * first change writes a mapping for *that pad* to storage, and from then on
+   * its shipped profile is never used again - even if the mapping is empty.
+   *
+   * `padIdRef` rather than `padId` because the poll loop is created once and
+   * must always write to whichever pad is actually connected.
    */
   const commitBindings = useCallback((next: GamepadBindings) => {
-    saveGamepadBindings(storage(), next);
-    setStoredBindings(next);
-    setHasStored(true);
+    saveGamepadBindings(storage(), padIdRef.current, next);
     bindingsRef.current = next;
+    setBindingsRevision((revision) => revision + 1);
   }, []);
 
   // The poll loop is created once but needs the latest commit function, which
@@ -437,10 +460,16 @@ export function useGamepadInput(
       // interpreted. A pad only appears in `getGamepads()` once it has been
       // used, so resolving from React state would discard that first press -
       // which is exactly the press a player expects to draw a card.
+      const framePadIds = snapshots.map((pad) => pad.id);
+      const framePadId = framePadIds[0] ?? null;
+      // Remembered so a binding change writes to the pad in play, not to
+      // whatever React last rendered.
+      padIdRef.current = framePadId;
+
       bindingsRef.current = resolveBindings(
-        storedRef.current,
-        hasStoredRef.current,
-        snapshots.map((pad) => pad.id),
+        loadGamepadBindings(storage(), framePadId),
+        hasStoredBindings(storage(), framePadId),
+        framePadIds,
         choicesRef.current
       ).bindings;
 

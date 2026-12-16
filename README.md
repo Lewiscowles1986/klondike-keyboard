@@ -109,13 +109,24 @@ Two pads are recognised out of the box:
 | Xbox Wireless Controller | device name | A act, B deselect, X draw, LB/RB step, LT/RT jump sections, Back new game |
 | Pi-Hut SNES controller (`USB Gamepad`) | USB ids `0810:e501`, or the name as a fallback | A act, B deselect, X draw, d-pad step, Select new game |
 | Genesis / Mega Drive controller on the same adapter | the same ids, chosen in the panel | A act, B draw, Start deselect, Mode new game, d-pad steps and jumps sections |
+| Classic arcade controller | USB ids `0079:0006` | Button 1 act, 2 draw, 3 deselect, Start new game, stick axes 1/2 step and jump sections |
 
 The Pi-Hut USB adapter reports its own ids, not the controller's, so the same
 `0810:e501` id appears for whichever pad is plugged in - a SNES pad and a Genesis pad are
 indistinguishable to the browser. When a pad's id can be more than one controller, the
 panel asks which one it is; choosing writes that layout as your mapping, so it applies at
 once and survives a reload. The SNES layout is the default until you choose, and a pad
-whose id is unambiguous is never asked about.
+whose id is unambiguous is never asked about - the classic arcade controller reports
+`0079:0006` for itself, so it is recognised exactly and the picker never appears for it.
+
+Bindings are stored **per pad**, keyed by the pad's normalised id, so two controllers never
+share a layout. Plugging in a pad you have not configured falls back to its shipped profile
+rather than inheriting the last pad's buttons.
+
+A layout saved before bindings were per-pad is discarded on first read, because the old
+storage key recorded nothing about which controller produced it - adopting it would hand
+one pad's buttons to whichever pad connected first. If you had customised a pad under the
+old scheme, it will show its shipped defaults and can be re-bound in the panel.
 
 The picker stays available even when you already have bindings, because you may have set
 them up before the choice existed. Two things can make it look absent on a fresh browser:
