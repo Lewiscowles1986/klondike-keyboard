@@ -139,9 +139,10 @@ describe('bindings', () => {
   });
 
   it('migrates a layout saved by the earlier per-verb design', () => {
-    // The author's real Xbox layout. `foundation` and `select-waste` collapse
-    // into `activate`, `confirm` becomes `activate`, and column stepping
-    // becomes section-local stepping.
+    // The author's real Xbox layout. `select-waste` collapses into `activate`,
+    // as does `confirm`, and column stepping becomes section-local stepping.
+    // `foundation` is left alone: it is a real action again, so an old layout
+    // keeps sending from its dedicated button.
     const legacy = {
       'button:2': { kind: 'game-event', event: { type: 'draw' } },
       'button:0': { kind: 'game-event', event: { type: 'foundation' } },
@@ -157,7 +158,7 @@ describe('bindings', () => {
 
     expect(parseGamepadBindings(JSON.stringify(legacy))).toEqual({
       'button:2': { kind: 'game-event', event: { type: 'draw' } },
-      'button:0': { kind: 'activate' },
+      'button:0': { kind: 'game-event', event: { type: 'foundation' } },
       'button:5': { kind: 'step-focus', delta: 1 },
       'button:4': { kind: 'step-focus', delta: -1 },
       'button:3': { kind: 'activate' },
@@ -248,7 +249,11 @@ describe('bindings', () => {
       )
     );
 
-    expect(boundEventTypes).toEqual(new Set(['draw', 'cancel', 'new-game']));
+    // `foundation` is back as an optional dedicated action: some pads have a
+    // spare button, and it is the only way to send from the pile you are
+    // holding without first moving the cursor to a foundation. Narrowing a run
+    // now lives on Act, so both keyboard verbs are reachable.
+    expect(boundEventTypes).toEqual(new Set(['foundation', 'draw', 'cancel', 'new-game']));
     expect(GAMEPAD_ACTIONS.map((definition) => definition.action.kind)).toContain('activate');
   });
 

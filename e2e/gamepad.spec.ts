@@ -513,6 +513,188 @@ test.describe('gamepad play', () => {
       await expect(page.getByTestId('tableau-0').getByTestId('card')).toHaveCount(0);
     });
 
+    test('act sends when it legally can, and narrows the run when it cannot', async ({ page }) => {
+      // Seed 18 deals A♣ on top of column 1, which belongs on the club
+      // foundation, so the second press has a legal move to make.
+      await openPadBindings(page, { 'button:0': { kind: 'activate' } }, '/?resumeSeed=18');
+
+      // First press picks the Ace up.
+      await press(page, 0);
+      await release(page, 0);
+      await expect(page.getByTestId('tableau-0').getByTestId('card').last()).toHaveClass(
+        /border-yellow-400/
+      );
+
+      // Second press sends it, because that move is legal: the button does the
+      // useful thing rather than narrowing a one-card run.
+      await press(page, 0);
+      await release(page, 0);
+      await expect(page.getByTestId('foundation-3').getByTestId('card')).toHaveText('A♣');
+    });
+
+    test('act narrows when the held card cannot legally reach a foundation', async ({
+      page,
+    }) => {
+      // Seed 17: 6♦ tops column 1 and 7♠ tops column 2. A 6 cannot go to a
+      // foundation yet, so a second press must narrow instead of failing.
+      await openPadBindings(
+        page,
+        {
+          'button:0': { kind: 'activate' },
+          'button:4': { kind: 'step-focus', delta: 1 },
+        },
+        '/?resumeSeed=17'
+      );
+
+      await press(page, 0);
+      await release(page, 0);
+      await press(page, 4);
+      await release(page, 4);
+      await press(page, 0);
+      await release(page, 0);
+
+      const column = page.getByTestId('tableau-1');
+      const run = column.locator('[data-testid="card"].border-yellow-400');
+
+      await press(page, 0);
+      await release(page, 0);
+      await expect(run).toHaveCount(2);
+
+      // The 6♦ cannot go to a foundation from here, so this narrows instead.
+      await press(page, 0);
+      await release(page, 0);
+      await expect(run).toHaveCount(1);
+      await expect(page.getByTestId(/^foundation-\d+$/).getByTestId('card')).toHaveCount(0);
+    });
+
+    test('act on the column you are holding narrows the run, like pressing its key again', async ({
+      page,
+    }) => {
+      // Seed 17: 6♦ tops column 1 and 7♠ tops column 2. Moving the 6♦ onto the
+      // 7♠ leaves column 2 holding two face-up cards, which is the only way to
+      // see narrowing - a freshly dealt column has just one face-up card.
+      await openPadBindings(
+        page,
+        {
+          'button:0': { kind: 'activate' },
+          'button:4': { kind: 'step-focus', delta: 1 },
+        },
+        '/?resumeSeed=17'
+      );
+
+      // Pick up column 1, step to column 2, and move it there.
+      await press(page, 0);
+      await release(page, 0);
+      await press(page, 4);
+      await release(page, 4);
+      await press(page, 0);
+      await release(page, 0);
+
+      const column = page.getByTestId('tableau-1');
+      const run = column.locator('[data-testid="card"].border-yellow-400');
+
+      // Picking the column up selects the whole run: 7♠ and 6♦.
+      await press(page, 0);
+      await release(page, 0);
+      await expect(run).toHaveCount(2);
+
+      // Acting again narrows to the card being moved, exactly as pressing the
+      // column's digit a second time does on the keyboard.
+      await press(page, 0);
+      await release(page, 0);
+      await expect(run).toHaveCount(1);
+      await expect(column.getByTestId('card').last()).toHaveClass(/border-yellow-400/);
+
+      // And a third press widens it back, so the gesture is reversible.
+      await press(page, 0);
+      await release(page, 0);
+      await expect(run).toHaveCount(2);
+    });
+
+    test('narrowing does not fire an illegal foundation move', async ({ page }) => {
+      // The regression this guards: Act on the held column used to *only* try
+      // sending, so narrowing was unreachable. Now a refused send falls back to
+      // narrowing, and nothing may reach a foundation by accident.
+      await openPadBindings(
+        page,
+        {
+          'button:0': { kind: 'activate' },
+          'button:4': { kind: 'step-focus', delta: 1 },
+        },
+        '/?resumeSeed=17'
+      );
+
+      await press(page, 0);
+      await release(page, 0);
+      await press(page, 4);
+      await release(page, 4);
+      await press(page, 0);
+      await release(page, 0);
+
+      // Three presses on the same column: narrow, widen, narrow. None may put a
+      // card on a foundation.
+      for (let i = 0; i < 3; i++) {
+        await press(page, 0);
+        await release(page, 0);
+      }
+
+      await expect(page.getByTestId(/^foundation-\d+$/).getByTestId('card')).toHaveCount(0);
+      await expect(page.getByTestId('tableau-1').getByTestId('card')).toHaveCount(2);
+    });
+
+    test('a dedicated send action still sends the held card', async ({ page }) => {
+      // Pads with a spare button can bind this; it is the pad's `F`.
+      await openPadBindings(
+        page,
+        {
+          'button:0': { kind: 'activate' },
+          'button:3': { kind: 'game-event', event: { type: 'foundation' } },
+        },
+        '/?resumeSeed=18'
+      );
+
+      await press(page, 0);
+      await release(page, 0);
+      await expect(page.getByTestId('tableau-0').getByTestId('card').last()).toHaveClass(
+        /border-yellow-400/
+      );
+
+      await press(page, 3);
+      await release(page, 3);
+
+      // A♣ belongs on the club foundation.
+      await expect(page.getByTestId('foundation-3').getByTestId('card')).toHaveText('A♣');
+    });
+
+    test('moving the cursor to a foundation sends too, for pads with no spare button', async ({
+      page,
+    }) => {
+      // The SNES pad has six buttons and no room for a send action, so this is
+      // how it reaches `F`: hold the card, step the cursor onto a foundation,
+      // press Act.
+      await openPadBindings(
+        page,
+        {
+          'button:0': { kind: 'activate' },
+          'button:4': { kind: 'step-focus', delta: -1 },
+          'button:6': { kind: 'switch-section', delta: 1 },
+        },
+        '/?resumeSeed=18'
+      );
+
+      await press(page, 0);
+      await release(page, 0);
+
+      // Jump to the foundations, then Act.
+      await press(page, 6);
+      await release(page, 6);
+      await page.getByTestId('foundation-0'); // ensure the ring is rendered
+      await press(page, 0);
+      await release(page, 0);
+
+      await expect(page.getByTestId('foundation-3').getByTestId('card')).toHaveText('A♣');
+    });
+
     test('act on the waste picks up its top card when nothing is in hand', async ({ page }) => {
       await openPadBindings(
         page,

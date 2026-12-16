@@ -52,6 +52,7 @@ Six bindings play the whole game:
 | Act on focused pile | The one commit button. Its meaning is contextual (see below). |
 | Focus: previous / next pile | Steps one pile along the ring. Repeats while held. |
 | Focus: previous / next section | Jumps to the next section along the same ring. Repeats while held. |
+| Send selection to foundation | Optional. The pad's `<F>`, for pads with a spare button. |
 | Draw card(s) | The deck. |
 | Deselect | Same as `<Esc>`. |
 | New game | Same as `<N>`. |
@@ -75,10 +76,16 @@ so the pad does not have to ask:
 - nothing in hand, cursor on a pile → **pick it up** (waste top, the run in a column, the
   top foundation card), exactly as that pile's key would;
 - a card in hand, cursor on **another column** → **move it there**;
-- a card in hand, cursor on **the pile it came from** → **send it to its foundation** (the
-  pad's `<F>`: press Act twice on the same pile);
+- a card in hand, cursor on **the pile it came from** → **send it to its foundation** if
+  that move is legal, otherwise **narrow the run**. A pad has one button where the
+  keyboard has two (press the column's digit again to narrow, `<F>` to send), so the
+  button does whichever is possible: sending when it can, narrowing when it cannot.
 - a card in hand, cursor on **any foundation** → **send it**, since the destination pile is
   chosen by suit and the cursor cannot mean "put it in this exact pile".
+
+Sending is always reachable even when narrowing is what the button does: step the cursor
+onto any foundation and press Act, or bind **Send selection to foundation** to a spare
+button. That action exists for exactly that purpose and is the pad's `<F>`.
 
 Walking the whole ring from the fourth column takes twelve presses to come back to it,
 and eleven to land on the column after it.

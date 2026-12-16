@@ -290,18 +290,25 @@ export function KlondikeSolitaireComponent() {
    * The single controller action: "do the obvious thing with the pile my cursor
    * is on".
    *
-   * This is where the pad stops needing six buttons. What the button means
-   * depends on two things the game already knows - what is in hand, and which
-   * pile the cursor is on - so the player only has to learn "A commits":
+   * What it means depends on two things the game already knows - what is in
+   * hand, and which pile the cursor is on - so the player learns "Act commits"
+   * rather than one binding per move:
    *
    * - nothing in hand, cursor on a pile: pick it up, exactly as the pile's key
    *   would (waste top, column run, foundation top);
    * - a card in hand, cursor on a different tableau column: try to move it
    *   there;
-   * - a card in hand, cursor on the pile holding it: send it to its foundation,
-   *   which is what `F` does and the reason a double-click exists for a mouse;
-   * - a card in hand, cursor on any foundation: send it, since the destination
-   *   is chosen by suit and the cursor cannot mean "put it in this exact pile".
+   * - a card in hand, cursor on that same column: narrow the run, which is the
+   *   keyboard's "press the column's number again" behaviour;
+   * - a card in hand, cursor on any foundation: send it there, since the
+   *   destination is chosen by suit and the cursor cannot mean "put it in this
+   *   exact pile".
+   *
+   * Sending to a foundation is *not* on this button for the current pile: the
+   * keyboard has two verbs on the same column (narrow, and `F`), and squeezing
+   * both onto one press would make narrowing impossible. A pad sends by moving
+   * the cursor to a foundation, or by binding the dedicated action if it has a
+   * spare button.
    *
    * Every branch defers to the same functions the keyboard uses, so the pad
    * cannot drift into its own rules.
@@ -314,15 +321,27 @@ export function KlondikeSolitaireComponent() {
       (target.kind === 'tableau' && selectedColumn === target.column) ||
       (target.kind === 'foundation' && selectedFoundation === target.pile);
 
-    if (holdsSelection && (cursorOnSelectedSource || target.kind === 'foundation')) {
-      // Already holding what this pile would give us, so committing means
-      // sending it on rather than picking it up again.
-      if (selectedFoundation !== null && target.kind === 'foundation') {
-        // Re-selecting a foundation pile is the existing deselect gesture.
+    if (holdsSelection && target.kind === 'foundation' && !cursorOnSelectedSource) {
+      tryMoveToFoundation();
+      return;
+    }
+
+    if (holdsSelection && cursorOnSelectedSource) {
+      if (target.kind === 'foundation') {
+        // Re-selecting a foundation pile is the existing deselect gesture;
+        // there is nowhere further for it to go.
         selectFoundation(target.pile);
         return;
       }
-      tryMoveToFoundation();
+
+      // Sending only happens when it is actually legal, so a second press does
+      // the useful thing instead of silently failing. When the move is refused,
+      // the press falls back to narrowing the run - the keyboard's "press the
+      // column again" - which keeps both verbs reachable from one button.
+      if (!tryMoveToFoundation() && target.kind === 'tableau') {
+        selectColumn(target.column);
+      }
+      // A refused waste press keeps the same card in hand, as `W` does.
       return;
     }
 

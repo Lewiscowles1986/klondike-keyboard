@@ -103,8 +103,9 @@ export function GamepadControls({ gamepad }: { gamepad: GamepadInputState }) {
       <p className="text-muted-foreground mt-2">
         Six bindings play the whole game. <strong>Act</strong> means whatever the focused
         pile makes obvious: pick it up, move what you are holding there, or send it to its
-        foundation. The cursor is one loop of twelve piles, so stepping past the last
-        column reaches the foundations - a pad with only two shoulder buttons can reach
+        foundation. It sends when the held card can legally go, and narrows the run when it
+        cannot. The cursor is one loop of twelve piles, so stepping past the last column
+        reaches the foundations - a pad with only two shoulder buttons can reach
         everything.
       </p>
 

@@ -112,6 +112,11 @@ export const GAMEPAD_ACTIONS = [
     label: 'Focus: next section',
     action: { kind: 'switch-section', delta: 1 },
   },
+  {
+    id: 'foundation',
+    label: 'Send selection to foundation',
+    action: { kind: 'game-event', event: { type: 'foundation' } },
+  },
   { id: 'draw', label: 'Draw card(s)', action: { kind: 'game-event', event: { type: 'draw' } } },
   { id: 'cancel', label: 'Deselect', action: { kind: 'game-event', event: { type: 'cancel' } } },
   {
@@ -425,12 +430,16 @@ function migrateLegacyAction(kind: unknown, value: Record<string, unknown>): Gam
 /**
  * Legacy game events that the contextual model absorbs.
  *
- * `foundation`, `select-waste` and `select-column` all became `activate` plus a
- * cursor, so an old binding for them would otherwise vanish silently - and
- * `foundation` was usually the player's main action button.
+ * `select-waste` became `activate` plus a cursor, so an old binding for it
+ * would otherwise vanish silently.
+ *
+ * `foundation` is deliberately *not* migrated: it is a first-class action
+ * again, so rewriting it to `activate` would silently replace a player's
+ * dedicated send button with a different verb. Keeping it means an old layout
+ * still sends exactly as it did before.
  */
 function migrateLegacyEvent(type: unknown): GamepadAction | null {
-  if (type === 'foundation' || type === 'select-waste') return { kind: 'activate' };
+  if (type === 'select-waste') return { kind: 'activate' };
   return null;
 }
 
