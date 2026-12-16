@@ -13,45 +13,227 @@ A Keyboard-controlled Klondike game, built with AI
 - `<Shift>-<1>-<4>` Select the top card of the ♠ ♥ ♦ ♣ foundation pile, then `<1>-<7>` to place it on a tableau column
 - `<Esc>` De-select
 
+Clicking works too, and maps onto the same actions rather than a separate set of rules:
+
+- the deck draws;
+- the top waste card is picked up (deeper cards are not playable);
+- a face-up tableau card is picked up together with everything beneath it, which makes
+  partial-run moves one click instead of a repeated key;
+- a face-down card, or the empty space in a column, targets that column - so clicking
+  there drops whatever is in hand;
+- a foundation pile is picked up from its top card;
+- empty felt deselects;
+- **double-clicking the top waste card, or a tableau card, sends that card to its
+  foundation** - the pointer's answer to `F`.
+
+There is no drag and drop: click to pick up, click again to place. Double-click exists
+because a single click on a foundation has to mean "take from here", so there is no
+second click left to say "put it there"; and since the destination is chosen by suit,
+there is nothing for the player to aim at anyway. Only the card actually double-clicked
+is sent, and only when it is the pile's top card, so a double-click can never fling a
+whole run at the foundation.
+
 The board takes keyboard focus as soon as the page loads, so there is nothing to click first. Keys are ignored while the tab is inactive, and a key held down when the tab loses focus is released automatically rather than staying stuck. Holding a key does not auto-repeat: each physical press produces exactly one action.
 
-<!-- - `<>` Function -->
+### Gamepad
 
-## Getting Started
+A connected controller can drive the game. An **Xbox Wireless Controller** is bound
+automatically, so it is playable the moment it connects; every other pad starts unbound,
+because layouts differ between pads (and between people). The board shows a remap panel
+either way: press **Bind** next to an action, then press the button or push the stick.
+Press `<Esc>` to cancel. Bindings are saved in `localStorage` and survive a reload.
+**Show mapping** prints the saved JSON, which can be copied, shared, or pasted back and
+loaded to reproduce a layout exactly.
 
-### Setup
+Six bindings play the whole game:
 
-1. You must have [NodeJS](https://nodejs.org) installed. This requires NodeJS 22.12 or newer (Node 24 and later also work)
-2. You should have [Git](https://git-scm.org) installed.
-3. Git clone using `git clone https://github.com/LewisCowles1986/klondike-keyboard.git`
-4. Change directory into the cloned folder `cd klondike-keyboard`
-5. Install the dependencies using `npm ci`
+| Action | What it does |
+| --- | --- |
+| Act on focused pile | The one commit button. Its meaning is contextual (see below). |
+| Focus: previous / next pile | Steps one pile along the ring. Repeats while held. |
+| Focus: previous / next section | Jumps to the next section along the same ring. Repeats while held. |
+| Send selection to foundation | Optional. The pad's `<F>`, for pads with a spare button. |
+| Draw card(s) | The deck. |
+| Deselect | Same as `<Esc>`. |
+| New game | Same as `<N>`. |
 
+### One button, contextual meaning
 
-### run the development server:
+A pad has no digit keys, so it walks a cursor instead. The cursor is a single loop of
+twelve piles - the waste, then the seven columns, then the four foundation piles - so
+stepping past the last column carries on into the foundations rather than wrapping back
+to the first column. That is what lets a pad with only two shoulder buttons reach every
+pile in the game.
 
-```bash
-npm run dev
+Both cursor verbs travel the same ring, and differ only in distance: *step* moves one
+pile, *jump* moves to the next section boundary. Jumping backwards enters the previous
+section from its far end, which is where stepping backwards would have arrived.
+
+**Act** then means whatever the
+focused pile makes obvious - the game already knows which is which from what is in hand,
+so the pad does not have to ask:
+
+- nothing in hand, cursor on a pile → **pick it up** (waste top, the run in a column, the
+  top foundation card), exactly as that pile's key would;
+- a card in hand, cursor on **another column** → **move it there**;
+- a card in hand, cursor on **the pile it came from** → **send it to its foundation** if
+  that move is legal, otherwise **narrow the run**. A pad has one button where the
+  keyboard has two (press the column's digit again to narrow, `<F>` to send), so the
+  button does whichever is possible: sending when it can, narrowing when it cannot.
+- a card in hand, cursor on **any foundation** → **send it**, since the destination pile is
+  chosen by suit and the cursor cannot mean "put it in this exact pile".
+
+Sending is always reachable even when narrowing is what the button does: step the cursor
+onto any foundation and press Act, or bind **Send selection to foundation** to a spare
+button. That action exists for exactly that purpose and is the pad's `<F>`.
+
+Walking the whole ring from the fourth column takes twelve presses to come back to it,
+and eleven to land on the column after it.
+
+This replaced an earlier design that bound one action per verb (separate select-waste,
+send-to-foundation, and confirm actions, plus four cursor actions). That worked, but it
+asked the player to learn the game twice and needed nine bindings to play. The contextual
+model needs six, and its Act button is the same idea as the mouse's double-click: one
+gesture whose meaning comes from the pile under the pointer.
+
+Note that picking a foundation card up and then pressing Act on it again *deselects* it,
+matching the existing "select the same foundation pile twice" keyboard behaviour; sending
+from a foundation is not a supported move.
+
+#### Shipped defaults
+
+Two pads are recognised out of the box:
+
+| Pad | How it is recognised | Layout |
+| --- | --- | --- |
+| Xbox Wireless Controller | device name | A act, B deselect, X draw, LB/RB step, LT/RT jump sections, Back new game |
+| Pi-Hut SNES controller (`USB Gamepad`) | USB ids `0810:e501`, or the name as a fallback | A act, B deselect, X draw, d-pad step, Select new game |
+| Genesis / Mega Drive controller on the same adapter | the same ids, chosen in the panel | A act, B draw, Start deselect, Mode new game, d-pad steps and jumps sections |
+| Classic arcade controller | USB ids `0079:0006` | Button 1 act, 2 draw, 3 deselect, Start new game, stick axes 1/2 step and jump sections |
+
+The Pi-Hut USB adapter reports its own ids, not the controller's, so the same
+`0810:e501` id appears for whichever pad is plugged in - a SNES pad and a Genesis pad are
+indistinguishable to the browser. When a pad's id can be more than one controller, the
+panel asks which one it is; choosing writes that layout as your mapping, so it applies at
+once and survives a reload. The SNES layout is the default until you choose, and a pad
+whose id is unambiguous is never asked about - the classic arcade controller reports
+`0079:0006` for itself, so it is recognised exactly and the picker never appears for it.
+
+Bindings are stored **per pad**, keyed by the pad's normalised id, so two controllers never
+share a layout. Plugging in a pad you have not configured falls back to its shipped profile
+rather than inheriting the last pad's buttons.
+
+A layout saved before bindings were per-pad is discarded on first read, because the old
+storage key recorded nothing about which controller produced it - adopting it would hand
+one pad's buttons to whichever pad connected first. If you had customised a pad under the
+old scheme, it will show its shipped defaults and can be re-bound in the panel.
+
+The picker stays available even when you already have bindings, because you may have set
+them up before the choice existed. Two things can make it look absent on a fresh browser:
+
+- **Browsers only reveal a controller after it has been used.** Chrome returns no pads
+  until the first button press, so nothing appears until then. The panel says so while it
+  is waiting.
+- **The first press may be spent revealing the pad.** It still acts for a pad whose layout
+  needs no choice; for an ambiguous pad, press once, then pick.
+
+Matching prefers the USB vendor/product ids Chromium appends, because some pads report a
+generic name - `USB Gamepad` is used by many unrelated devices. The Xbox pad is matched on
+its name, ignoring those ids, so it works whether or not Chrome appends them.
+
+Ids win whenever they are present: if a pad reports ids that match no profile, it is left
+unbound even if its name looks familiar. When a platform reports no ids at all, the name is
+the only evidence available, so the SNES profile falls back to it. That is a best guess,
+which is why the panel always stays available to correct it.
+
+Matching happens per connected pad, so plugging in a known pad applies its layout and any
+other controller stays unbound.
+
+Shipped defaults are only ever a starting point:
+
+- a saved mapping always wins, so your own layout is never overwritten;
+- the first edit - including **Clear all** - saves a mapping and retires the defaults
+  permanently, because a stored empty mapping means "I chose to bind nothing";
+- the panel says when defaults are in use, so it is never ambiguous whose layout is live.
+
+Binding resolution happens against the pads reported in the current frame. That matters
+because a pad is invisible to the page until it is first used: resolving from rendered
+state would swallow the very first press, which is exactly the press a player expects to
+draw a card.
+
+#### An Xbox layout
+
+The standard-mapping button indices, as verified on a real controller:
+
+```json
+{
+  "button:0": { "kind": "activate" },
+  "button:1": { "kind": "game-event", "event": { "type": "cancel" } },
+  "button:2": { "kind": "game-event", "event": { "type": "draw" } },
+  "button:4": { "kind": "step-focus", "delta": -1 },
+  "button:5": { "kind": "step-focus", "delta": 1 },
+  "button:6": { "kind": "switch-section", "delta": -1 },
+  "button:7": { "kind": "switch-section", "delta": 1 },
+  "button:9": { "kind": "game-event", "event": { "type": "new-game" } }
+}
 ```
 
-Open [http://localhost:5173/](http://localhost:5173/) with your browser to see the result.
+That is A to act, B to deselect, X to draw, LB/RB to step, LT/RT to jump sections, and
+Back for a new game - the same layout the Xbox profile applies automatically. To use it on
+another pad, or to restore it after customising, paste it into **Show mapping** and press
+**Load mapping**.
 
-The app is served under the `/klondike-keyboard/` base path (matching GitHub Pages), so the
-dev server redirects `/` to `/klondike-keyboard/` automatically.
+The SNES pad needs no shoulder buttons at all, since the cursor is a single ring: its
+d-pad steps through the waste, the columns and the foundations in one loop.
 
-### Developing
+```json
+{
+  "button:1": { "kind": "game-event", "event": { "type": "cancel" } },
+  "button:2": { "kind": "activate" },
+  "button:3": { "kind": "game-event", "event": { "type": "draw" } },
+  "button:4": { "kind": "step-focus", "delta": -1 },
+  "button:5": { "kind": "step-focus", "delta": 1 },
+  "button:9": { "kind": "game-event", "event": { "type": "new-game" } }
+}
+```
 
-You can start editing the app by modifying `src/App.tsx` and the components in `components/`. The page auto-updates as you edit the file.
+Layouts saved by the earlier per-verb design are migrated on load rather than discarded:
+`foundation`, `select-waste` and `confirm` become `activate`, and column stepping becomes
+section-local stepping. The old foundation steppers are dropped, since jumping to the
+foundation section replaces them.
 
-Keyboard handling lives in [`lib/input/`](./lib/input), separate from the
-game rules:
+### Installable app and offline play
 
-- `keymap.ts` is the only place a key is bound to a game event.
-- `emitter.ts` and `game-events.ts` carry typed events (`draw`, `select-column`, ...) to
-  plain handler functions, so the game never reads a `KeyboardEvent` and could be driven
-  by a replay or a test instead.
-- `key-press-guard.ts` suppresses auto-repeat and keys left "down" by a lost `keyup`.
-- `use-keyboard-input.ts` and `use-game-events.ts` connect that layer to React.
+The site is a PWA. It installs to a home screen and, after one visit, plays with no
+network at all.
+
+- `public/site.webmanifest` declares the name, theme, standalone display, and the icon
+  set. Icons come from `public/icon-*.png`; the `maskable` pair is padded so Android's
+  shape mask cannot crop the artwork. The manifest deliberately omits `id`, so the
+  production site and each PR preview are separate installable apps.
+- `sw/sw-template.js` is the service worker. The build substitutes the real precache
+  list (hashed bundle, stylesheet, shell, manifest, icons) and a hash of it, which
+  becomes the cache name and retires old caches on activate.
+- `src/register-service-worker.ts` registers it, production only: in development it
+  would cache the dev module graph and serve stale code.
+
+Caching is network-first for navigations, so a new deployment is picked up, and
+cache-first for same-origin assets, whose hashed filenames make them immutable. The
+social preview is excluded from the precache: crawlers need it, players never see it.
+
+One subtlety is load-bearing. Vite serves assets with `Vary: Origin`, and the built HTML
+requests the script with `crossorigin`, so the parser's request carries an `Origin`
+header while the precached copy does not. Honouring `Vary` makes a file that *is* cached
+look absent, and the game fails offline with every asset present. Both `caches.match`
+calls therefore pass `ignoreVary: true`, and there is a test pinning it.
+
+### Social preview
+
+`public/social-preview.png` (1280x640) is used for `og:image` and `twitter:image`. The
+tags need an absolute URL, which no relative path can provide, so
+`vite.config.mts` substitutes one at build time: `VITE_SITE_URL` defaults to
+`https://lewiscowles1986.github.io` and the base path is appended. The preview workflow
+sets it explicitly so PR cards point at the preview.
 
 ### Testing
 
