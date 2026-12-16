@@ -10,6 +10,7 @@ A Keyboard-controlled Klondike game, built with AI
 - `<1>-<7>` Select nth column in tableau
 - `<W>` Select waste card
 - `<F>` Place card in Foundation
+- `<Shift>-<1>-<4>` Select the top card of the ♠ ♥ ♦ ♣ foundation pile, then `<1>-<7>` to place it on a tableau column
 - `<Esc>` De-select
 
 The board takes keyboard focus as soon as the page loads, so there is nothing to click first. Keys are ignored while the tab is inactive, and a key held down when the tab loses focus is released automatically rather than staying stuck. Holding a key does not auto-repeat: each physical press produces exactly one action.
