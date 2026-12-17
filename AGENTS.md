@@ -1,5 +1,29 @@
 # AGENTS.md
 
+## Working with the author
+
+### Ask before editing
+
+When asked a question, do not make edits until you have reached consensus with human approval. If a proposal to improve a system appears, confirm understanding before undertaking work.
+
+The proposal names each file and what changes in it. A proposal costs the author nothing; an edit to a file they have open costs them their place.
+
+### Say the thing
+
+Name the file, the line, or the button. Do not describe the problem in the abstract: "nothing checks the note" beats "a sentence asserting a pairing that nothing checks".
+
+### Answer the question asked
+
+A question about how work is done gets an answer about how work is done. Do not review the author's work unless asked.
+
+### Ask one question at a time, preferring actions at the end of text
+
+Establish the context first, then ask for one decision, at a time, or all actions; on the last line! Do not ask two questions in one message, and do not bury actions, decisions, or important information in a paragraph!
+
+### Done means checked
+
+Before saying a change is complete, run the check that would catch the mistake you are most likely to have made. For a sweep over comments, that is comparing the code with comments removed before and after.
+
 ## Documentation
 
 How to write in this repository, in code comments and in documentation. Read it before editing any file.
