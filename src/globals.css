@@ -301,3 +301,15 @@
     border-radius: 6px;
   }
 }
+
+/* Motion follows the user's preference (D29): transitions are feedback, not information. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

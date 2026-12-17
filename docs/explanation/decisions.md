@@ -36,6 +36,7 @@ This is an Explanation document. It answers "why is it shaped this way", not "ho
 - [D22: Cards are drawn from type and CSS](decisions/presentation.md#d22)
 - [D23: A pad drawing is hand-written JSX, one per pad](decisions/presentation.md#d23)
 - [D24: A drawing is a hypothesis the player can correct](decisions/presentation.md#d24)
+- [D29: Motion follows the user's preference](decisions/presentation.md#d29)
 
 ## Offline and delivery
 

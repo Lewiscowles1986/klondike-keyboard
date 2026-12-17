@@ -49,3 +49,9 @@ A drawing is layout, and layout generated from a coordinate table ends up subtly
 ## D24 A drawing is a hypothesis the player can correct
 
 Adapters number their buttons differently, and a wrong drawing looks broken. Clicking a drawn control and pressing the button teaches that mapping, stored per pad and per drawing. It changes only what lights, never what a button does.
+
+<a id="d29"></a>
+
+## D29 Motion follows the user's preference
+
+Transitions are only feedback, so somebody who asks their system for reduced motion should not get them: the game stays playable and stills. The screenshot suite asks for the same preference, so a documentation image cannot race an animation.

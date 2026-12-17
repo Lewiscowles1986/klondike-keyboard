@@ -17,6 +17,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: 'on-first-retry',
+    // The app honours the preference, so tests see the same still interface a player would (D29).
+    reducedMotion: 'reduce',
   },
   projects: [
     {
