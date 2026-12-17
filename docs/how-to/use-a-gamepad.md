@@ -11,9 +11,9 @@ Four pads are recognised out of the box and are playable the moment they connect
 | Pad | Act | Deselect | Draw | Cursor |
 | --- | --- | --- | --- | --- |
 | Xbox Wireless Controller | A | B | X | LB/RB step, LT/RT jump sections |
-| Pi-Hut SNES controller | B | A | Y | d-pad |
-| Genesis / Mega Drive controller | A | C | B | d-pad |
-| Classic arcade controller | Button 1 | Button 3 | Button 2 | stick |
+| Pi-Hut SNES controller | A | B | Y | d-pad |
+| Genesis / Mega Drive controller | A | B | C | d-pad |
+| Classic arcade controller | Button 1 | Button 2 | Button 3 | stick |
 
 Any other pad starts unbound, because layouts differ between pads and between people. To set one up, follow [remap a controller](remap-a-controller.md).
 
