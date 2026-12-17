@@ -2,27 +2,13 @@ import { test, expect, type Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 
-/**
- * PWA and offline coverage.
- *
- * These run against the production build (the default), because the pieces
- * being checked - the emitted worker, its precache list, and the manifest -
- * only exist there. The dev server has no worker at all, by design.
- *
- * The offline test does not use Playwright's `context.setOffline()`. That flag
- * fails every request at the CDP layer, including the ones a service worker
- * would have answered from its cache, so it reports a worker as broken when it
- * is fine. Instead the page is loaded once, the network is blocked below the
- * worker's cache, and the reload is served by the worker - which is what a real
- * outage looks like to a controlled page.
- */
+/** The manifest, the worker and a real offline reload, all of which exist only in a build (D25). */
 
 const board = (page: Page) => page.getByTestId('board');
 
 test.describe('installable app', () => {
   test('declares a manifest with the icons a store needs', async ({ page }) => {
-    // The manifest href is rebased by the build, so ask the page what it points
-    // at rather than guessing the base path.
+    // The manifest href is rebased by the build, so ask the page what it points at rather than guessing the base path.
     const response = await page.goto('/');
     expect(response?.ok()).toBe(true);
 
@@ -44,8 +30,7 @@ test.describe('installable app', () => {
     expect(sizes).toContain('512x512');
 
     const purposes = manifest.icons.map((icon: { purpose?: string }) => icon.purpose ?? 'any');
-    // Android masks the icon into a shape, so a maskable variant is required
-    // or the artwork gets cropped.
+    // Android masks the icon into a shape, so a maskable variant is required or the artwork gets cropped.
     expect(purposes).toContain('maskable');
   });
 
@@ -53,25 +38,19 @@ test.describe('installable app', () => {
     await page.goto('/');
     const href = await page.getAttribute('link[rel="manifest"]', 'href');
 
-    // Tools and third-party sites that look for a manifest still probe the
-    // older `/manifest.json` name, so it is published alongside the linked one.
+    // The older `/manifest.json` is served too, for tools that probe it (D27).
     const alias = new URL('manifest.json', new URL(href!, page.url()));
     const linked = new URL(href!, page.url());
 
     const aliasResponse = await page.request.get(alias.toString());
     expect(aliasResponse.status(), 'manifest.json should be served').toBe(200);
-    // `.json` is served as `application/json` by any static host, which the spec
-    // allows: a manifest is just a JSON document. Only GitHub Pages' extension
-    // mapping decides this, so pinning `manifest+json` here would assert
-    // something the deployment cannot control.
+    // The content type is the host's choice, so only the document is asserted, not its type.
     expect(aliasResponse.headers()['content-type']).toMatch(/application\/(manifest\+)?json/);
 
-    // Both URLs must serve the same document. They are emitted from one source
-    // file so they cannot drift, and this pins that.
+    // Both URLs must serve the same document. They are emitted from one source file so they cannot drift, and this pins that.
     expect(await aliasResponse.json()).toEqual(await (await page.request.get(linked.toString())).json());
 
-    // Icon paths are relative to the manifest, so the alias only works from the
-    // site root - the same directory the linked manifest sits in.
+    // Icon paths are relative to the manifest, so the alias only works from the site root - the same directory the linked manifest sits in.
     expect(new URL(alias).pathname).toBe(new URL(linked).pathname.replace(/[^/]+$/, 'manifest.json'));
   });
 
@@ -87,10 +66,7 @@ test.describe('installable app', () => {
       expect(response.status(), `${icon.src} should be served`).toBe(200);
       expect(response.headers()['content-type']).toContain('image/');
 
-      // The bytes must match the declared `sizes`, not merely exist. A file
-      // saved at the wrong resolution still loads, so serving these unchecked
-      // let a 768px "512x512" icon ship: Firefox reads the real dimensions and
-      // rejects the icon, leaving the app with no installable artwork.
+      // The bytes must match the declared `sizes`, since Firefox reads the real dimensions.
       const actual = await page.evaluate(async (src) => {
         const bitmap = await createImageBitmap(await (await fetch(src)).blob());
         return `${bitmap.width}x${bitmap.height}`;
@@ -123,9 +99,7 @@ test.describe('link previews', () => {
     expect(await page.getAttribute('meta[property="og:image:width"]', 'content')).toBe('1280');
     expect(await page.getAttribute('meta[property="og:image:height"]', 'content')).toBe('640');
 
-    // And the file it names is really present in this build. The tag is
-    // absolute (crawlers need that), so only the path is exercised here: the
-    // host is the live site, which this test must not depend on.
+    // Only the path is checked: the tag is absolute, and the host is the live site.
     const imagePath = new URL(image!).pathname;
     const response = await request.get(imagePath);
     expect(response.status(), `${imagePath} should be served`).toBe(200);
@@ -165,8 +139,7 @@ test.describe('offline play', () => {
       return (await cache.keys()).map((request) => new URL(request.url).pathname);
     });
 
-    // Enough to start and play with no network: the shell, a script, a
-    // stylesheet, and the icons the manifest names.
+    // Enough to start and play with no network: the shell, a script, a stylesheet, and the icons the manifest names.
     expect(paths.some((path) => /\/assets\/index-.*\.js$/.test(path))).toBe(true);
     expect(paths.some((path) => /\/assets\/index-.*\.css$/.test(path))).toBe(true);
     expect(paths.some((path) => path.endsWith('icon-192.png'))).toBe(true);
@@ -174,20 +147,11 @@ test.describe('offline play', () => {
     expect(paths.some((path) => path.endsWith('site.webmanifest'))).toBe(true);
     expect(paths.some((path) => path.endsWith('manifest.json'))).toBe(true);
 
-    // The social preview is for crawlers, never needed to play, so it must not
-    // cost every player bandwidth.
+    // The social preview is for crawlers, never needed to play, so it must not cost every player bandwidth.
     expect(paths.some((path) => path.endsWith('social-preview.png'))).toBe(false);
   });
 
-  /**
-   * Proves the game really plays with the origin unreachable.
-   *
-   * This test serves the build itself rather than using the suite's shared
-   * server, because it has to *stop* the server to create the outage. Playwright
-   * cannot do that: `context.setOffline()` and `route.abort()` both fail
-   * requests before a service worker sees them, so a working worker is reported
-   * as broken. Owning the server is the only faithful way to test this.
-   */
+  /** Owns the server so it can stop it, since `setOffline` fails requests before the worker sees them. */
   test('a reload with the server stopped still starts and deals a game', async ({ browser }) => {
     const port = 5391;
     const server = spawn(
@@ -198,15 +162,13 @@ test.describe('offline play', () => {
         '--port',
         String(port),
         '--strictPort',
-        // The suite's own web server already holds a command lock for this
-        // project, and Vite refuses a second preview without this.
+        // The suite's own web server already holds a command lock for this project, and Vite refuses a second preview without this.
         '--bypass-lock',
       ],
       { stdio: 'ignore', cwd: process.cwd() }
     );
 
-    // Surface why the server did not come up, if it does not: a silent spawn
-    // failure otherwise looks identical to a slow start.
+    // Surface why the server did not come up, if it does not: a silent spawn failure otherwise looks identical to a slow start.
     let exitInfo = '';
     server.on('exit', (code, signal) => (exitInfo = `exited code=${code} signal=${signal}`));
 
@@ -237,8 +199,7 @@ test.describe('offline play', () => {
       await page.evaluate(() => navigator.serviceWorker.ready);
       await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
 
-      // Everything the game needs must now be cached. Wait for install to finish
-      // rather than assuming it has.
+      // Everything the game needs must now be cached. Wait for install to finish rather than assuming it has.
       await expect
         .poll(
           async () =>

@@ -1,22 +1,6 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * Input-layer coverage.
- *
- * Two behaviours matter and are easy to regress:
- *  - the board takes focus on load and gets it back when the tab returns;
- *  - keyboard play keeps working after pointer interaction, because the
- *    listener lives on `window` rather than depending on element focus.
- *
- * One test drives a genuine second tab through CDP, which is Chromium-only:
- * Playwright forces focus onto every page by default, so focus emulation must
- * be switched off or `document.hasFocus()` is always true and the switch would
- * be vacuous. That test is skipped on other browsers rather than failing.
- * Everywhere else uses synthetic `blur`/`focus`/`visibilitychange` events, which
- * Chrome under automation never fires on a driven tab switch and which work on
- * any browser. `visibilityState: hidden` cannot be produced at all under
- * automation, hence the synthetic events there.
- */
+/** Focus on load, focus after a tab switch, and keyboard play after a click; the tab switch needs CDP. */
 
 const TOTAL_CARDS = 52;
 const TABLEAU_CARDS = 28; // 1+2+3+4+5+6+7
@@ -64,20 +48,7 @@ async function returnToTab(page: Page) {
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 }
 
-/**
- * Opens a second tab and returns a switch that moves real window focus to and
- * from `page`. Both tabs must exist before focus emulation is disabled, or
- * Playwright re-asserts focus on whichever page was created last.
- *
- * Requires CDP, so it only runs on Chromium; callers must gate on
- * `skipWithoutCdp` first.
- *
- * Returns `null` when the browser cannot move focus between tabs at all. The
- * headless *shell* that Playwright uses by default reports `document.hasFocus()`
- * as a constant `true` and never fires blur/focus on a driven tab switch, no
- * matter how long you wait. Detecting that up front turns a 5s poll timeout
- * with retries into one clean skip.
- */
+/** A real second tab and a focus switch; returns `null` when the browser cannot move focus. */
 async function realTabSwitcher(page: Page) {
   const other = await page.context().newPage();
   await other.goto('about:blank');
@@ -89,8 +60,7 @@ async function realTabSwitcher(page: Page) {
 
   const focused = () => page.evaluate(() => document.hasFocus());
 
-  // Try a real switch away and see whether focus follows. The headless shell
-  // reports `hasFocus()` as a constant true, so this never resolves there.
+  // A real switch away; the headless shell reports focus as constant, so this never resolves there.
   await otherCdp.send('Page.bringToFront');
   try {
     await expect.poll(focused, { timeout: 1500 }).toBe(false);
@@ -112,13 +82,7 @@ async function realTabSwitcher(page: Page) {
   };
 }
 
-/**
- * Skips the calling test when the browser has no CDP, so a Firefox, WebKit, or
- * any other non-Chromium engine reports "skipped" instead of a protocol error.
- *
- * The check probes the capability rather than the `browserName`, so it also
- * holds for browsers that misreport their name or lack CDP for another reason.
- */
+/** Skips the test when the browser has no CDP, probing the capability rather than the name. */
 async function skipWithoutCdp(context: BrowserContext, page: Page) {
   test.skip(
     !(await supportsCdp(context, page)),
@@ -177,8 +141,7 @@ test.describe('key spam protection', () => {
     await page.evaluate(() => {
       // First press is acted on.
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }));
-      // A second keydown with no intervening keyup means the browser never
-      // saw the release, so it must not count as another press.
+      // A second keydown with no intervening keyup means the browser never saw the release, so it must not count as another press.
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }));
     });
 
@@ -212,9 +175,7 @@ test.describe('real tab switching', () => {
 
     await openGame(page);
 
-    // Park DOM focus off the board first. Chrome under automation moves only
-    // window focus on a tab switch, never DOM focus, so leaving the board
-    // focused would let this pass even if keys depended on element focus.
+    // DOM focus is parked off the board first, or this would pass even if keys needed element focus.
     await page.mouse.click(5, 400);
     await expect(board(page)).not.toBeFocused();
 
@@ -264,9 +225,7 @@ test.describe('returning to the tab', () => {
   }) => {
     await openGame(page);
 
-    // Clicking a dead area moves focus to <body>. That is the case where the
-    // board should take focus back on return. (A plain tab switch does not move
-    // DOM focus, so it cannot exercise the reclaim path on its own.)
+    // Clicking a dead area moves focus to <body>, which is the case that must reclaim it on return.
     await page.mouse.click(5, 400);
     await expect(board(page)).not.toBeFocused();
 
@@ -303,8 +262,7 @@ test.describe('returning to the tab', () => {
   test('a key held as the tab is left does not stay stuck on return', async ({ page }) => {
     await openGame(page);
 
-    // Press and hold, then switch away before releasing: the keyup is never
-    // delivered, so without an explicit reset the key would stay "down".
+    // Press and hold, then switch away before releasing: the keyup is never delivered, so without an explicit reset the key would stay "down".
     await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' })));
     await leaveTab(page);
     await returnToTab(page);
@@ -325,8 +283,7 @@ test.describe('returning to the tab', () => {
 });
 
 test.describe('input survives pointer interaction', () => {
-  // The global listener is what makes this hold. If input ever moves back to a
-  // focused element, these fail - which is exactly the focus bug to prevent.
+  // The listener is global, so input that moves back to a focused element fails here.
   test('clicking a dead area of the page still leaves keys working', async ({ page }) => {
     await openGame(page);
 

@@ -17,27 +17,14 @@ import {
 } from '@/lib/input/gamepad/learned-layouts';
 import { cn } from '@/lib/utils';
 
-/**
- * The frame every pad drawing shares.
- *
- * A pad view is plain JSX positioned in the 240x140 space this frame defines,
- * so an Xbox pad and an arcade stick are two drawings rather than two rows of
- * one coordinate table. What they share is the behaviour: which input lights a
- * control, whether it is bound, and what happens when it is clicked to be
- * taught.
- *
- * The only link between a view and `bindings.ts` is the pad definition's
- * `inputs` map. Its keys are the binding keys (`button:0`, `axis:1:-`) and its
- * values are the control names the view draws, so remapping a button never
- * means editing artwork.
- */
+/** The frame every drawing shares: lights, labels, teaching, and the 240x140 space (D23). */
 export type PadViewProps = {
   bindings: GamepadBindings;
   /** Inputs currently held, as reported by the pad. */
   held: readonly GamepadInputKey[];
   /** Every input the pad has reported, so unseen ones can still be shown. */
   seenInputs?: readonly GamepadInputKey[];
-  /** The last input seen, so a quick press still shows after it is released. */
+  /** The last input seen, so a quick press still shows after release. */
   lastInput: GamepadInputKey | null;
   /** Corrections the player has taught this pad, keyed by control name. */
   learned?: LearnedLayout;
@@ -45,7 +32,7 @@ export type PadViewProps = {
   learningControl?: string | null;
   /** Called when a drawn control is chosen for teaching. */
   onControlClick?: (control: PadControlId) => void;
-  /** Draws the action next to each control instead of only on hover. */
+  /** Draws each control's action beside it, rather than only on hover. */
   showLabels?: boolean;
   className?: string;
 };
@@ -92,8 +79,7 @@ export function PadFrame<Control extends PadControlId>({
     [definition.inputs, bindings, held, lastInput, learned, learningControl, onControlClick, showLabels]
   );
 
-  // A control that has been taught counts as drawn: the pad reports that input,
-  // but the drawing now has somewhere to show it.
+  // A taught control counts as drawn, since the drawing now has somewhere to show it.
   const taughtInputs = learnedInputs(learned);
   const undocumented = undocumentedInputs(definition.inputs, seenInputs).filter(
     (input) => !taughtInputs.includes(input)
@@ -113,7 +99,7 @@ export function PadFrame<Control extends PadControlId>({
         <title id={titleId}>{definition.title}</title>
 
         <defs>
-          {/* The dark plastic of the pad, lit from above like the artwork. */}
+          {/* The pad's plastic, lit from above. */}
           <linearGradient id="pad-body" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="hsl(200 18% 34%)" />
             <stop offset="55%" stopColor="hsl(205 22% 19%)" />
@@ -271,26 +257,13 @@ export type PadButtonProps = {
   quiet?: boolean;
   /** Draws the control as an arrow key rather than a round button. */
   direction?: 'up' | 'down' | 'left' | 'right';
-  /**
-   * With `direction`, draws only the arrow, without the key around it.
-   *
-   * A stick's four directions are inside a round well, where a row of keys
-   * would sit on top of the nub they belong to; an arrow alone reads as the
-   * stick leaning that way, which is what the light means.
-   */
+  /** With `direction`, draws the arrow alone, which reads as a stick leaning in its well. */
   bare?: boolean;
   /** Overrides the shape: `circle` for sticks, `key` for direction keys. */
   shape?: 'button' | 'circle' | 'key';
 };
 
-/**
- * One drawn control.
- *
- * It looks itself up in the pad's input map, so a view never has to know which
- * binding lights it: `<PadButton id="a" ... />` is bound to whatever the pad
- * definition says `a` is. Press handling, the taught-input override, the label
- * and the click-to-teach behaviour all live here once.
- */
+/** One drawn control, which looks its input up in the pad's map so a view names no binding. */
 export function PadButton({
   id,
   x,
@@ -307,9 +280,7 @@ export function PadButton({
   const context = usePadContext();
 
   const drawn = context.inputs[id] ?? [];
-  // A taught control answers to the input the player pressed; until then it
-  // answers to whatever the drawing claims. Lessons recorded before controls
-  // had names were keyed by label or direction, so those are still honoured.
+  // A lesson wins over the drawing; lessons keyed by label or direction still apply (D24).
   const previousKey = controlId({ label, input: drawn[0] ?? '', direction });
   const inputs =
     context.learned?.[id] ?? (previousKey === id ? undefined : context.learned?.[previousKey]) ?? drawn;
@@ -337,8 +308,7 @@ export function PadButton({
         : 'hsl(200 20% 40% / 0.7)';
   const textFill = pressed ? 'hsl(200 80% 8%)' : 'hsl(184 60% 86%)';
 
-  // The name is the label printed on the pad, or the raw input for a control
-  // that has none. Selecting a control to teach it is announced separately.
+  // The printed label, or the raw input for a control with none.
   const name = label || (inputs[0] ? describeInput(inputs[0]) : id);
   const ariaLabel = `${name}: ${action.label}`;
 
@@ -357,8 +327,7 @@ export function PadButton({
       onKeyDown={
         teachable
           ? (event) => {
-              // Enter and Space are how a control is chosen without a pointer;
-              // the SVG group is not a real button, so it has to be spelled out.
+              // The group is not a real button, so Enter and Space are handled here.
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
                 context.onControlClick?.(id);
@@ -369,9 +338,7 @@ export function PadButton({
       className={teachable ? 'pad-control cursor-pointer' : undefined}
     >
       {direction ? (
-        // A direction is drawn as a key with an arrow in it, rotated so one
-        // path serves all four. The arrow is the label, so no text is drawn.
-        // A bare direction is the arrow alone, for a stick well.
+        // One arrow path, rotated for all four directions; `bare` drops the key around it.
         <g transform={`translate(${x} ${y}) rotate(${rotationFor(direction)})`}>
           {!bare && (
             <rect
@@ -459,12 +426,7 @@ export function PadButton({
   );
 }
 
-/**
- * Four direction keys around a centre.
- *
- * Each direction is its own control with its own binding, so the overlay can
- * light the exact direction that was pushed rather than the whole cluster.
- */
+/** Four direction keys around a centre, each its own control so the pushed one lights alone. */
 export function PadDpad({
   controls,
   x,
@@ -524,13 +486,7 @@ function usePadContext(): PadContextValue {
   return context;
 }
 
-/**
- * What a control does, from the first input that is bound.
- *
- * A taught control may answer to more than one input; naming the first bound
- * one is enough for the light, and it means the label follows the button the
- * player actually presses.
- */
+/** A control's action from the first input that is bound, so its label follows the button pressed. */
 function boundAction(
   bindings: GamepadBindings,
   inputs: readonly GamepadInputKey[]

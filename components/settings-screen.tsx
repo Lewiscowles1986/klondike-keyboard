@@ -6,13 +6,7 @@ import { Panel } from '@/components/panel';
 import { KEY_REFERENCE, POINTER_REFERENCE } from '@/lib/input/key-reference';
 import type { SolitaireGame } from '@/lib/game/use-solitaire-game';
 
-/**
- * Settings, and the reference that used to live under the board.
- *
- * Keeping the key list off the play screen is what gives a phone a full-height
- * table. It is not lost: the same list is here, with room to explain the rules
- * rather than just naming the keys.
- */
+/** Settings, including the controls reference that used to sit under the board. */
 export function SettingsScreen({ game }: { game: SolitaireGame }) {
   const [copied, setCopied] = useState(false);
 
@@ -118,7 +112,7 @@ export function SettingsScreen({ game }: { game: SolitaireGame }) {
             The game installs to a home screen and plays with no network once it has loaded
             once.
           </li>
-          <li>Controller mappings are saved per pad, in this browser only.</li>
+          <li>Controller mappings and drawing corrections are saved per pad, in this browser only.</li>
           <li>Nothing is sent anywhere; the seed in a shared link is the only way a deal travels.</li>
         </ul>
       </Panel>

@@ -25,11 +25,7 @@ import {
 import type { GamepadInputState } from '@/lib/input/gamepad/use-gamepad-input';
 import { cn } from '@/lib/utils';
 
-/**
- * The three cursor verbs are the puzzle a player has to solve, so the panel
- * says what each one does to the cursor rather than leaving them as opaque
- * labels.
- */
+/** What a cursor action does to the cursor, in words. */
 function describeSectionTarget(action: GamepadAction): string {
   if (action.kind === 'step-focus') return 'waste → 7 columns → 4 piles, one at a time';
   if (action.kind === 'switch-section') return 'waste → tableau → foundation, one section';
@@ -39,62 +35,32 @@ function describeSectionTarget(action: GamepadAction): string {
 
 function bindingLabel(action: GamepadAction): string {
   if (action.kind === 'game-event') {
-    // The event type is enough to tell actions apart; the payload-bearing
-    // ones are all reachable from a pointer or a digit key instead.
+    // The event type identifies the action; payload-bearing events reach the game another way.
     return action.event.type;
   }
   if (action.kind === 'activate') return 'activate';
   return `${action.kind} ${action.delta > 0 ? '→' : '←'}`;
 }
 
-/**
- * What a drawing is called in the picker strip.
- *
- * A definition may name itself for the strip; otherwise the full name loses its
- * trailing "controller", which the tab is not wide enough for.
- */
+/** What a drawing is called in the picker, with a trailing "controller" dropped to fit. */
 function pickerName(definition: PadDefinition): string {
   return definition.shortTitle ?? definition.title.replace(/\s*controller$/i, '');
 }
 
-/**
- * Controller status, a pad you can press, and remapping.
- *
- * The overlay and the table are two views of the same bindings. Press a button
- * and the drawing lights up with the action it commits, which is the fastest
- * way to answer "what does this do?" - and the table below is how it is
- * changed. Nothing is bound until the player assigns it, because the "right"
- * button layout depends on the pad and on the person holding it.
- */
+/** The pad test and the remap table, as two views of the same bindings. */
 export function GamepadControls({ gamepad }: { gamepad: GamepadInputState }) {
   const { supported, pads, activePad, lastInput, listeningFor, held } = gamepad;
 
   const [mappingText, setMappingText] = useState('');
   const [importOpen, setImportOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  /**
-   * Which drawing is showing. Chosen by the player, defaulting to the pad the
-   * browser recognised. Kept local rather than derived on every render so the
-   * drawing cannot change under the player because a second pad blinked.
-   */
+  /** The chosen drawing, kept local so a second pad appearing cannot change it underfoot. */
   const [diagramChoice, setDiagramChoice] = useState<string | null>(null);
 
-  /**
-   * Corrections the player has taught, per pad.
-   *
-   * Read from storage rather than mirrored, for the same reason the bindings
-   * are: a pad can appear at any time, and every read happens where it is used.
-   * The revision is what makes a change re-read.
-   */
+  /** A revision counter; storage is the source, and a bump re-reads it (D12). */
   const [learnedRevision, setLearnedRevision] = useState(0);
   const [learningControl, setLearningControl] = useState<string | null>(null);
-  /**
-   * Inputs already held when the player chose a control.
-   *
-   * Without this, a button resting under a thumb - or a stick leaned on by
-   * accident - would be taught the instant the control was clicked, which is
-   * exactly the wrong answer arriving before the question was understood.
-   */
+  /** Inputs already held when teaching began, so a resting thumb is not taken as the answer (D24). */
   const [heldWhenLearningStarted, setHeldWhenLearningStarted] = useState<string[]>([]);
 
   const storage = (() => {
@@ -106,8 +72,7 @@ export function GamepadControls({ gamepad }: { gamepad: GamepadInputState }) {
   })();
 
   const learnedLayouts = useMemo(() => {
-    // The revision is read so that a correction re-reads storage; the value
-    // itself is not part of the answer.
+    // Reading the revision is what re-reads storage; its value is unused.
     void learnedRevision;
     return loadLearnedLayouts(storage, gamepad.padKey);
   }, [storage, gamepad.padKey, learnedRevision]);
@@ -129,19 +94,13 @@ export function GamepadControls({ gamepad }: { gamepad: GamepadInputState }) {
     setLearnedRevision((revision) => revision + 1);
   };
 
-  /*
-   * While a control is waiting to be taught, the next *new* press is the answer.
-   * Watched from the held list rather than from the binding capture, because
-   * teaching is about the drawing: the button may well be unbound, and that is
-   * exactly the case a player most needs to fix.
-   */
   useEffect(() => {
+    // The next new press answers, watched from the held list so an unbound button still teaches (D24).
     if (!learningControl) return;
     const pressed = held.find((input) => !heldWhenLearningStarted.includes(input));
     if (!pressed) return;
     teach(learningControl, pressed);
-    // `teach` is intentionally not a dependency: this must fire once per press,
-    // and the guard is `learningControl` being cleared by `teach`.
+    // Deliberately not a dependency: this must fire once per press.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [held, learningControl]);
 
@@ -169,8 +128,7 @@ export function GamepadControls({ gamepad }: { gamepad: GamepadInputState }) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      // Clipboard access can be denied; the mapping is shown in the textarea
-      // below, so it can still be selected by hand.
+      // Clipboard can be denied, so fall back to showing the mapping by hand.
       setImportOpen(true);
       setMappingText(mapping);
     }

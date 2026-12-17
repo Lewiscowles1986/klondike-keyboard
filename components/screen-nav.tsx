@@ -1,16 +1,7 @@
 import { SCREEN_LABELS, SCREENS, type Screen } from '@/src/use-screen';
 import { cn } from '@/lib/utils';
 
-/**
- * Where you are and how to leave.
- *
- * Two layouts, one component. On a phone the bar sits at the bottom, inside
- * the thumb's reach, and only shows an icon and a label; on a wider screen it
- * is a row of tabs at the top. Neither is a replacement for the other: the
- * bottom placement is what makes the menu usable one-handed, and the top row
- * is what makes a desktop layout look like an application rather than a
- * phone app in a letterbox.
- */
+/** Navigation: a bottom bar on a phone, for one-handed reach, and tabs on a wider screen. */
 
 const ICONS: Record<Screen, string> = {
   play: '♠',
@@ -21,17 +12,14 @@ const ICONS: Record<Screen, string> = {
 export type ScreenNavProps = {
   screen: Screen;
   onNavigate: (screen: Screen) => void;
-  /**
-   * The pad's cursor is on a screen-changing action, so the bar can say so.
-   * A controller cannot press a tab, so this is how it navigates.
-   */
+  /** Highlights the destination a pad can reach, since a controller cannot press a tab. */
   padHint?: 'menu' | 'controllers' | null;
 };
 
 export function ScreenNav({ screen, onNavigate, padHint }: ScreenNavProps) {
   return (
     <>
-      {/* Desktop: a slim top bar with the wordmark and tabs. */}
+      {/* Desktop: the wordmark and tabs. */}
       <nav
         className="landscape-tight hidden w-full items-center justify-between gap-4 px-4 pt-3 pb-2 sm:flex"
         aria-label="Screens"
@@ -66,11 +54,7 @@ export function ScreenNav({ screen, onNavigate, padHint }: ScreenNavProps) {
         </div>
       </nav>
 
-      {/*
-        Mobile: a bottom bar, so the menu is reachable with a thumb and clears
-        the home indicator. It is fixed rather than in flow so the board can use
-        the whole viewport height.
-      */}
+      {/* Phone: fixed at the bottom, so the board keeps the whole viewport height. */}
       <nav
         className="fixed inset-x-0 bottom-0 z-30 border-t border-neon-cyan/20 bg-felt-dark/95 backdrop-blur sm:hidden"
         aria-label="Screens"
@@ -106,13 +90,7 @@ export function ScreenNav({ screen, onNavigate, padHint }: ScreenNavProps) {
   );
 }
 
-/**
- * The wordmark from the artwork: two stacked words, cyan over gold, with a
- * suit in place of each `O`.
- *
- * Drawn with text and a glyph rather than the PNG so it stays sharp at every
- * size and costs nothing to download.
- */
+/** The wordmark, drawn with type and a glyph so it stays sharp and costs no download (D22). */
 export function Wordmark({ compact = false }: { compact?: boolean }) {
   return (
     <div className={cn('select-none leading-none', compact ? 'text-lg' : 'text-xl')}>

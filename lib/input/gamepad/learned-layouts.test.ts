@@ -26,14 +26,7 @@ function memoryStorage(): Storage {
   };
 }
 
-/**
- * Teaching a drawing which input a control really is.
- *
- * This exists because no shipped drawing can be right for every adapter: the
- * Pi-Hut SNES pad reports its d-pad as buttons 4 and 5 on the author's machine,
- * and a drawing that lights nothing when the player presses "up" reads as
- * broken. The lesson is small, per pad, and per drawing.
- */
+/** Teaching a drawing which input a control is, since no shipped drawing fits every adapter (D24). */
 describe('control ids', () => {
   it('names a direction by the direction, so the label can stay empty', () => {
     expect(controlId({ input: 'button:12', label: '', direction: 'up' })).toBe('up:button:12');
@@ -52,8 +45,7 @@ describe('control ids', () => {
 
 describe('learning a control', () => {
   it('replaces the drawing guess rather than adding to it', () => {
-    // The player is correcting a wrong guess: keeping the old input would leave
-    // the wrong control lit forever.
+    // The player is correcting a wrong guess: keeping the old input would leave the wrong control lit forever.
     const lessons = learnControl({}, 'snes-usb', 'up:button:12', 'button:0');
     expect(lessons['snes-usb']['up:button:12']).toEqual(['button:0']);
   });

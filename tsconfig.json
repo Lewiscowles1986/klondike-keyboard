@@ -35,8 +35,10 @@
     "components",
     "lib",
     "e2e",
+    "scripts",
     "vite.config.mts",
     "playwright.config.ts",
+    "playwright.screenshots.config.ts",
     "jest.config.ts"
   ],
   "exclude": [

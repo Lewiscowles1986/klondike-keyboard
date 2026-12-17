@@ -1,11 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-/**
- * Rules-engine coverage. Every test pins a deterministic deal with `?resumeSeed=`
- * so the assertions describe real solitaire rules rather than DOM wiring.
- *
- * Seeds below were derived by replaying lib/cards.ts's LCG + Fisher-Yates shuffle.
- */
+/** Rules coverage, on deals pinned by `?resumeSeed=`, so assertions describe solitaire not DOM wiring. */
 
 const board = (page: Page) => page.getByTestId('board');
 
@@ -72,8 +67,7 @@ test('an illegal tableau move is rejected and leaves both columns unchanged', as
 });
 
 test('a legal tableau move relocates the selected card', async ({ page }) => {
-  // Seed 17: 6♦ tops column 1 and 7♠ tops column 2 — a legal descending,
-  // alternating-colour placement.
+  // Seed 17: 6♦ tops column 1 and 7♠ tops column 2 — a legal descending, alternating-colour placement.
   await openSeededGame(page, 17);
 
   await expect(tableauCard(page, 0)).toHaveAttribute('data-card', '6♦');
@@ -88,14 +82,7 @@ test('a legal tableau move relocates the selected card', async ({ page }) => {
   await expect(page.getByTestId('tableau-0').getByTestId('card')).toHaveCount(0);
 });
 
-/**
- * Taking a card back out of the foundation.
- *
- * Foundation piles are numbered ♠ ♥ ♦ ♣, so Shift+1/2/3/4 selects the spade,
- * heart, diamond, and club pile. Seed 197 is a convenient deal for these
- * tests: 0: 2♦, 1: 5♠ A♣, 2: 7♦ 2♠ 3♥, 3: 4♥ 3♠ 5♦ 2♣, so the club Ace can
- * be put on the foundation and then taken back out onto the red 3.
- */
+/** Returning from a foundation, on seed 197, whose clubs Ace can go up and back onto the red 3 (D5). */
 const foundationTop = (page: Page, pile: number) =>
   page.getByTestId(`foundation-${pile}`).getByTestId('card').last();
 
@@ -133,8 +120,7 @@ test('a foundation card is rejected by a tableau column it cannot legally join',
   await expect(foundationTop(page, 3)).toHaveAttribute('data-card', 'A♣');
   const column4Before = await page.getByTestId('tableau-3').getByTestId('card').count();
 
-  // Column 4 tops 2♣. An Ace is one rank below a 2, but the colours match, so
-  // the move is illegal and nothing may change.
+  // Column 4 tops 2♣. An Ace is one rank below a 2, but the colours match, so the move is illegal and nothing may change.
   await page.keyboard.press('Shift+4');
   await page.keyboard.press('4');
 
@@ -153,8 +139,7 @@ test('only the visible foundation card can be taken, not one buried underneath',
 
   await expect(foundationTop(page, 3)).toHaveAttribute('data-card', '2♣');
 
-  // Selecting the pile picks its top card, so the move takes the 2♣ and
-  // leaves the Ace behind.
+  // Selecting the pile picks its top card, so the move takes the 2♣ and leaves the Ace behind.
   await page.keyboard.press('Shift+4');
   await page.keyboard.press('3');
 
@@ -184,8 +169,7 @@ test('selecting the same foundation pile twice deselects it', async ({ page }) =
   await page.keyboard.press('Shift+4');
   await expect(foundationTop(page, 3)).not.toHaveAttribute('data-selected', 'true');
 
-  // With nothing in hand, a column key selects that column rather than moving
-  // a card out of the foundation.
+  // With nothing in hand, a column key selects that column rather than moving a card out of the foundation.
   await page.keyboard.press('1');
   await expect(foundationTop(page, 3)).toHaveAttribute('data-card', 'A♣');
   await expect(tableauCard(page, 0)).toHaveAttribute('data-card', '2♦');

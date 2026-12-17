@@ -1,14 +1,6 @@
 import { createDeck, SUITS, RANKS } from './cards';
 
-/**
- * Golden-deal guard.
- *
- * The e2e rules suite pins specific deals via `?resumeSeed=` (seeds 1, 17, 18) and
- * asserts exact cards. Those expectations depend on `SUITS x RANKS` ordering and on
- * the LCG + Fisher-Yates implementation below. Without this test, a change to the
- * shuffle surfaces as a confusing Playwright failure ("expected A♣, received 7♥")
- * that looks like a rules bug. This makes the coupling fail here instead.
- */
+/** Pins the shuffle the e2e suite relies on, so a shuffle change fails here and not as a browser failure. */
 
 const deal = (seed: number) => createDeck(seed);
 

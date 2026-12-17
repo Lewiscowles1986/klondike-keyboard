@@ -7,14 +7,12 @@ import globals from 'globals';
 
 export default tseslint.config(
   {
-    // The service worker template is not a module: it is a classic script with
-    // build-time placeholders, and `self` is its global. It is also not part of
-    // any bundle, so it is linted only as plain JavaScript.
+    // The worker template is a classic script with build-time placeholders, not a module.
     files: ['sw/**/*.js'],
     languageOptions: {
       globals: {
         ...globals.serviceworker,
-        // Replaced by the build before the file is ever served.
+        // Replaced by the build before the file is served.
         __PRECACHE__: 'readonly',
         __SHELL__: 'readonly',
       },
@@ -34,6 +32,18 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   react.configs.flat.recommended,
   {
+    // A CommonJS preload for the docs generator, so it is plain Node rather than a module.
+    files: ['scripts/**/*.cjs'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: globals.node,
+    },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+      'no-undef': 'off',
+    },
+  },
+  {
     files: ['**/*.{js,jsx,ts,tsx,mjs,mts}'],
     plugins: {
       react,
@@ -44,8 +54,7 @@ export default tseslint.config(
       globals: {
         ...globals.browser,
         ...globals.node,
-        // globals v17 moved explicit resource management (AsyncDisposableStack,
-        // SuppressedError) out of browser/node into builtin/es2027.
+        // globals v17 moved explicit resource management into builtin/es2027.
         ...globals.builtin,
         ...globals.es2027,
       },
@@ -57,8 +66,7 @@ export default tseslint.config(
       react: { version: 'detect' },
     },
     rules: {
-      // Only the two hooks rules the project relied on before. v7 ships 15
-      // additional rules, several of which are still experimental.
+      // Only the two hooks rules the project relied on; v7's other rules are largely experimental.
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
 

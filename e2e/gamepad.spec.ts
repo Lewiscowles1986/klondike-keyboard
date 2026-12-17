@@ -1,17 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-/**
- * Gamepad coverage, driven by a fake pad rather than hardware.
- *
- * `navigator.getGamepads()` is the only way a page can see a controller, so
- * replacing it with a scriptable stub exercises the real polling loop, the
- * real bindings, and the real event wiring. A real pad cannot be plugged into
- * CI, and this is the same surface the browser exposes either way.
- *
- * The stub exposes `window.__pad.press(index)` / `release(index)` and
- * `window.__pad.connect()`. Buttons stay held until released, so held-button
- * behaviour (no auto-repeat for actions) is covered too.
- */
+/** Gamepad coverage through a stub of `getGamepads`, the only surface a page sees a pad through. */
 
 type PadWindow = Window & {
   __pad: {
@@ -34,12 +23,7 @@ const deck = (page: Page) => page.getByTestId('deck');
 const XBOX_PAD = 'Xbox Wireless Controller (STANDARD GAMEPAD)';
 const PAD_BINDINGS_STORAGE_PREFIX = 'klondike-keyboard:gamepad-bindings:';
 
-/**
- * The storage key for one pad, mirroring `bindingsStorageKey`.
- *
- * Normalisation is repeated here rather than imported so the tests do not
- * depend on the very function they are meant to check.
- */
+/** Mirrors `bindingsStorageKey`, repeated so the tests do not depend on the code they check. */
 function bindingsKey(padId: string): string {
   const normalised = padId
     .toLowerCase()
@@ -50,11 +34,7 @@ function bindingsKey(padId: string): string {
   return `${PAD_BINDINGS_STORAGE_PREFIX}${normalised}`;
 }
 
-/**
- * Installs the scriptable pad. Kept separate from navigation so a test can add
- * other init scripts (such as pre-seeded bindings) first; Playwright runs init
- * scripts in the order they were added, before any page script.
- */
+/** Installs the stub; separate from navigation so a test can add init scripts first. */
 async function installPad(page: Page, padId = 'Test Pad (STANDARD GAMEPAD)') {
   await page.addInitScript((id) => {
     const pressed = new Set<number>();
@@ -81,8 +61,7 @@ async function installPad(page: Page, padId = 'Test Pad (STANDARD GAMEPAD)') {
       },
     };
 
-    // The real API returns a frozen-ish array of live Gamepad objects with
-    // nulls for empty slots; the shape is what the app depends on.
+    // The real API returns a frozen-ish array of live Gamepad objects with nulls for empty slots; the shape is what the app depends on.
     Object.defineProperty(navigator, 'getGamepads', {
       configurable: true,
       value: () => [connected ? pad : null],
@@ -104,19 +83,12 @@ async function installPad(page: Page, padId = 'Test Pad (STANDARD GAMEPAD)') {
       },
     };
 
-    // Chrome only reports a pad after the first button press, so announce it
-    // once a frame has run (by which point the app has subscribed).
+    // Chrome only reports a pad after the first button press, so announce it once a frame has run (by which point the app has subscribed).
     requestAnimationFrame(() => window.dispatchEvent(new Event('gamepadconnected')));
   }, padId);
 }
 
-/**
- * The remap panel now lives on its own screen, which is the point of it: a pad
- * is tested somewhere the game cannot move under you.
- *
- * These two are idempotent, so a test reads as "do the thing, then look at what
- * it affected" without tracking which screen it happens to be on.
- */
+/** The remap panel's own screen, reached idempotently so a test need not track where it is. */
 async function showControllers(page: Page) {
   const app = page.getByTestId('app');
   if ((await app.getAttribute('data-screen')) !== 'controllers') {
@@ -142,14 +114,7 @@ async function openGameWithPad(page: Page) {
   await expect(page.getByTestId('gamepad-status')).toContainText('Test Pad');
 }
 
-/**
- * Opens the game with a pad and bindings already in storage.
- *
- * Bindings are seeded rather than clicked through the remap panel because
- * these tests are about what a mapping *does*, not how it is entered (which
- * the remapping tests cover). The shape is the same JSON the panel copies out,
- * so this doubles as a check that a shared mapping reproduces a layout.
- */
+/** Opens with bindings already stored, seeded in the JSON shape the panel copies out. */
 async function openPadBindings(
   page: Page,
   bindings: Record<string, unknown>,
@@ -168,28 +133,14 @@ async function openPadBindings(
   await expect(board(page)).toBeVisible();
 }
 
-/**
- * Opens the game with a pad and no stored mapping, so shipped defaults apply.
- */
+/** Opens with no stored mapping, so the shipped defaults apply. */
 async function openWithDefaultPad(page: Page, padId: string, url = '/') {
   await installPad(page, padId);
   await page.goto(url);
   await expect(board(page)).toBeVisible();
 }
 
-/**
- * How many frames an input is held for.
- *
- * The app samples gamepads from its own `requestAnimationFrame` callback. A
- * test that sets a value, waits one frame and clears it is racing that loop:
- * both callbacks are registered, and whether the app's runs before the clear is
- * undefined. A one-frame window makes visibility a coin flip, which is exactly
- * what made these tests flaky.
- *
- * Holding for several frames means the app's callback is guaranteed to run at
- * least once while the value is live, regardless of ordering. It also matches
- * reality: a human press lasts many frames, never one.
- */
+/** Several frames, because a one-frame window races the app's own poll callback. */
 const HOLD_FRAMES = 3;
 
 async function holdFrames(page: Page, count = HOLD_FRAMES) {
@@ -208,13 +159,7 @@ async function holdFrames(page: Page, count = HOLD_FRAMES) {
   );
 }
 
-/**
- * The element that carries the visible focus ring for a tableau column.
- *
- * The ring deliberately sits on an inner wrapper sized to the cards, not on the
- * column: the column is a full-height drop target, so ringing it drew a tall
- * box around empty space. Tests assert against the marker the player sees.
- */
+/** The element carrying the visible focus ring, which sits on a wrapper sized to the cards. */
 const focusedColumn = (page: Page) =>
   page.locator('[data-testid^="tableau-run-"][data-focused="true"]');
 
@@ -236,13 +181,7 @@ async function release(page: Page, index: number) {
   await holdFrames(page);
 }
 
-/**
- * Pushes an axis past the threshold, holds it, then recentres it.
- *
- * A stick has no "click": it is a position, and the tracker reports a direction
- * on the frame it becomes non-zero. Returning to centre is what makes the next
- * push a new press rather than a repeat, so both halves need the same margin.
- */
+/** Pushes an axis, holds, then recentres, since a recentre is what makes the next push new. */
 async function pushAxis(page: Page, axis: number, value: number) {
   await page.evaluate(
     ([index, v]) => (window as unknown as PadWindow).__pad.setAxis(index, v),
@@ -256,10 +195,7 @@ async function pushAxis(page: Page, axis: number, value: number) {
   await holdFrames(page);
 }
 
-/**
- * Binds `buttonIndex` to a named action through the visible remap panel, i.e.
- * the way a player would, rather than by seeding storage.
- */
+/** Binds a button through the visible panel, the way a player would. */
 async function bindButton(page: Page, actionId: string, buttonIndex: number) {
   await showControllers(page);
   await page.getByTestId(`gamepad-bind-${actionId}`).click();
@@ -272,8 +208,7 @@ async function bindButton(page: Page, actionId: string, buttonIndex: number) {
 
   await release(page, buttonIndex);
 
-  // Leave the reader on the board: every caller goes on to assert what the
-  // binding *does*, and that is only observable where the game is.
+  // Leave the reader on the board: every caller goes on to assert what the binding *does*, and that is only observable where the game is.
   await showBoard(page);
 }
 
@@ -386,8 +321,7 @@ test.describe('gamepad remapping', () => {
     const mapping = page.getByTestId('gamepad-mapping');
     await expect(mapping).toHaveValue(/"button:4"/);
 
-    // Pasted mappings replace whatever was there, which is how a layout is
-    // shared between machines.
+    // Pasted mappings replace whatever was there, which is how a layout is shared between machines.
     await mapping.fill('{"button:6":{"kind":"game-event","event":{"type":"draw"}}}');
     await page.getByTestId('gamepad-load').click();
 
@@ -451,8 +385,7 @@ test.describe('gamepad play', () => {
     await press(page, 1);
     await release(page, 1);
 
-    // Column 3 (index 2) dealt at least one face-up card, and selecting it
-    // highlights the run.
+    // Column 3 (index 2) dealt at least one face-up card, and selecting it highlights the run.
     await expect(page.getByTestId('tableau-2').getByTestId('card').last()).toHaveAttribute('data-selected', 'true');
   });
 
@@ -463,8 +396,7 @@ test.describe('gamepad play', () => {
     await press(page, 8);
     await release(page, 8);
 
-    // A pad that has never been used starts at the first column, whichever
-    // direction is pressed.
+    // A pad that has never been used starts at the first column, whichever direction is pressed.
     await expect(page.getByTestId('tableau-run-0')).toHaveAttribute('data-focused', 'true');
   });
 
@@ -486,16 +418,14 @@ test.describe('gamepad play', () => {
   });
 
   test('the focus ring hugs the cards rather than the whole tall column', async ({ page }) => {
-    // The column is a full-height drop target, so ringing it drew a tall box
-    // around empty space. The visible ring now sits on a card-sized wrapper.
+    // The ring sits on a card-sized wrapper, not the full-height drop target.
     await openGameWithPad(page);
     await bindButton(page, 'focus-next', 9);
 
     await press(page, 9);
     await release(page, 9);
 
-    // Wait for the ring to exist before measuring, or the boxes can be read
-    // from the frame before the focus re-render landed.
+    // Wait for the ring to exist before measuring, or the boxes can be read from the frame before the focus re-render landed.
     await expect(page.getByTestId('tableau-run-0')).toHaveAttribute('data-focused', 'true');
 
     const column = await page.getByTestId('tableau-0').boundingBox();
@@ -506,12 +436,7 @@ test.describe('gamepad play', () => {
     expect(ring.width).toBeLessThan(column.width);
     expect(ring.height).toBeLessThan(column.height);
 
-    // And the drop target is untouched: clicking well below the cards still
-    // picks the column up, so dropping cards there keeps working. Asserted
-    // behaviourally rather than by hit-testing, which varies with viewport.
-    // The table is taller than the viewport and the page may already be
-    // scrolled, so the columns are put on screen before clicking: a box read
-    // while off-screen gives coordinates outside it, and the click misses.
+    // The drop target still works below the cards; scrolled into view first, since a box read off-screen misses.
     await page.getByTestId('tableau').scrollIntoViewIfNeeded();
 
     const grid = await page.getByTestId('tableau').boundingBox();
@@ -545,8 +470,7 @@ test.describe('gamepad play', () => {
   test('walking the ring backwards reaches the waste and then the foundations', async ({
     page,
   }) => {
-    // The bug this fixes: a pad with only shoulder buttons was trapped inside
-    // the tableau and could never reach the waste or a foundation pile.
+    // The bug this fixes: a pad with only shoulder buttons was trapped inside the tableau and could never reach the waste or a foundation pile.
     await openGameWithPad(page);
     await bindButton(page, 'focus-previous', 8);
 
@@ -584,14 +508,12 @@ test.describe('gamepad play', () => {
     await openGameWithPad(page);
     await page.getByTestId('gamepad-bind-focus-next').click();
 
-    // Pushing the stick is what the remap captures. The push has to outlast the
-    // poll that captures it, so it is held rather than set and cleared.
+    // The push must outlast the poll that captures it, so it is held, not set and cleared.
     await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0.9));
     await expect(page.getByTestId('gamepad-binding-focus-next')).toHaveText('Axis 0 →');
     await expect(page.getByTestId('gamepad-listening')).toHaveCount(0);
 
-    // Centre, then push again: the capture consumed the first press, so only a
-    // fresh one should move the cursor.
+    // Centre, then push again: the capture consumed the first press, so only a fresh one should move the cursor.
     await showBoard(page);
     await page.evaluate(() => (window as unknown as PadWindow).__pad.setAxis(0, 0));
     await holdFrames(page);
@@ -643,8 +565,7 @@ test.describe('gamepad play', () => {
     });
 
     test('act on the focused column again sends the card to its foundation', async ({ page }) => {
-      // The same button, pressed twice on the same pile: first pick up, then
-      // commit. This is the move that replaces a dedicated F binding.
+      // The same button, pressed twice on the same pile: first pick up, then commit. This is the move that replaces a dedicated F binding.
       await openPadBindings(page, { 'button:0': { kind: 'activate' } }, '/?resumeSeed=18');
 
       await press(page, 0);
@@ -680,8 +601,7 @@ test.describe('gamepad play', () => {
     });
 
     test('act sends when it legally can, and narrows the run when it cannot', async ({ page }) => {
-      // Seed 18 deals A♣ on top of column 1, which belongs on the club
-      // foundation, so the second press has a legal move to make.
+      // Seed 18 deals A♣ on top of column 1, which belongs on the club foundation, so the second press has a legal move to make.
       await openPadBindings(page, { 'button:0': { kind: 'activate' } }, '/?resumeSeed=18');
 
       // First press picks the Ace up.
@@ -689,8 +609,7 @@ test.describe('gamepad play', () => {
       await release(page, 0);
       await expect(page.getByTestId('tableau-0').getByTestId('card').last()).toHaveAttribute('data-selected', 'true');
 
-      // Second press sends it, because that move is legal: the button does the
-      // useful thing rather than narrowing a one-card run.
+      // Second press sends it, because that move is legal: the button does the useful thing rather than narrowing a one-card run.
       await press(page, 0);
       await release(page, 0);
       await expect(page.getByTestId('foundation-3').getByTestId('card')).toHaveAttribute('data-card', 'A♣');
@@ -699,8 +618,7 @@ test.describe('gamepad play', () => {
     test('act narrows when the held card cannot legally reach a foundation', async ({
       page,
     }) => {
-      // Seed 17: 6♦ tops column 1 and 7♠ tops column 2. A 6 cannot go to a
-      // foundation yet, so a second press must narrow instead of failing.
+      // Seed 17: 6♦ tops column 1 and 7♠ tops column 2. A 6 cannot go to a foundation yet, so a second press must narrow instead of failing.
       await openPadBindings(
         page,
         {
@@ -734,9 +652,7 @@ test.describe('gamepad play', () => {
     test('act on the column you are holding narrows the run, like pressing its key again', async ({
       page,
     }) => {
-      // Seed 17: 6♦ tops column 1 and 7♠ tops column 2. Moving the 6♦ onto the
-      // 7♠ leaves column 2 holding two face-up cards, which is the only way to
-      // see narrowing - a freshly dealt column has just one face-up card.
+      // Seed 17 leaves two face-up cards in column 2, which is the only way to see narrowing.
       await openPadBindings(
         page,
         {
@@ -762,8 +678,7 @@ test.describe('gamepad play', () => {
       await release(page, 0);
       await expect(run).toHaveCount(2);
 
-      // Acting again narrows to the card being moved, exactly as pressing the
-      // column's digit a second time does on the keyboard.
+      // Acting again narrows to the card being moved, exactly as pressing the column's digit a second time does on the keyboard.
       await press(page, 0);
       await release(page, 0);
       await expect(run).toHaveCount(1);
@@ -776,9 +691,7 @@ test.describe('gamepad play', () => {
     });
 
     test('narrowing does not fire an illegal foundation move', async ({ page }) => {
-      // The regression this guards: Act on the held column used to *only* try
-      // sending, so narrowing was unreachable. Now a refused send falls back to
-      // narrowing, and nothing may reach a foundation by accident.
+      // A refused send falls back to narrowing, and nothing may reach a foundation by accident.
       await openPadBindings(
         page,
         {
@@ -795,8 +708,7 @@ test.describe('gamepad play', () => {
       await press(page, 0);
       await release(page, 0);
 
-      // Three presses on the same column: narrow, widen, narrow. None may put a
-      // card on a foundation.
+      // Three presses on the same column: narrow, widen, narrow. None may put a card on a foundation.
       for (let i = 0; i < 3; i++) {
         await press(page, 0);
         await release(page, 0);
@@ -831,9 +743,7 @@ test.describe('gamepad play', () => {
     test('moving the cursor to a foundation sends too, for pads with no spare button', async ({
       page,
     }) => {
-      // The SNES pad has six buttons and no room for a send action, so this is
-      // how it reaches `F`: hold the card, step the cursor onto a foundation,
-      // press Act.
+      // How a six-button pad reaches `F`: hold a card, step onto a foundation, press Act.
       await openPadBindings(
         page,
         {
@@ -935,8 +845,7 @@ test.describe('gamepad play', () => {
       await release(page, 6);
       await expect(page.getByTestId('foundation-0')).toHaveAttribute('data-focused', 'true');
 
-      // The cursor is on the spade pile, but the Ace is a diamond, so it goes
-      // to the diamond foundation rather than the one being pointed at.
+      // The cursor is on the spade pile, but the Ace is a diamond, so it goes to the diamond foundation rather than the one being pointed at.
       await press(page, 0);
       await release(page, 0);
 
@@ -967,8 +876,7 @@ test.describe('gamepad play', () => {
   });
 
   test.describe('the documented Xbox layout', () => {
-    // Kept in sync with the README. If the indices here stop matching a real
-    // pad, the README is wrong and this fails first.
+    // Kept in sync with the README. If the indices here stop matching a real pad, the README is wrong and this fails first.
     const XBOX_LAYOUT = {
       'button:0': { kind: 'activate' },
       'button:1': { kind: 'game-event', event: { type: 'cancel' } },
@@ -1037,8 +945,7 @@ test.describe('gamepad play', () => {
       await release(page, 7);
       await expect(page.getByTestId('foundation-0')).toHaveAttribute('data-focused', 'true');
 
-      // LB jumps back into the tableau, entering from its far end because it
-      // is travelling backwards.
+      // LB jumps back into the tableau, entering from its far end because it is travelling backwards.
       await press(page, 6);
       await release(page, 6);
       await expect(page.getByTestId('tableau-run-6')).toHaveAttribute('data-focused', 'true');
@@ -1093,8 +1000,7 @@ test.describe('shipped pad profiles', () => {
   test('the very first press on a cold pad acts, rather than being swallowed', async ({
     page,
   }) => {
-    // A pad is invisible to the page until it has been used, so the first
-    // press is also the first time the bindings can be resolved. It must draw.
+    // A pad is invisible until used, so its first press is the first chance to resolve bindings.
     await openWithDefaultPad(page, XBOX);
 
     await press(page, 2);
@@ -1143,12 +1049,10 @@ test.describe('shipped pad profiles', () => {
     });
 
     test('reaches the waste and foundations with the d-pad alone', async ({ page }) => {
-      // The controller has no shoulder buttons. Because the cursor is a single
-      // ring, stepping is enough to reach every pile in the game.
+      // The controller has no shoulder buttons. Because the cursor is a single ring, stepping is enough to reach every pile in the game.
       await openWithDefaultPad(page, SNES);
 
-      // Axis 0 is the d-pad's left/right: one push is one step along the ring.
-      // A cold pad starts on column 1, whichever direction is pressed.
+      // Axis 0 is the d-pad's left/right: one push is one step along the ring. A cold pad starts on column 1, whichever direction is pressed.
       await pushAxis(page, 0, 0.9);
       await expect(page.getByTestId('tableau-run-0')).toHaveAttribute('data-focused', 'true');
 
@@ -1255,21 +1159,18 @@ test.describe('shipped pad profiles', () => {
       await pushAxis(page, 0, -0.9);
       await expect(page.getByTestId('tableau-run-0')).toHaveAttribute('data-focused', 'true');
 
-      // Axis 1 jumps sections; on this adapter negative is forward, so from
-      // the tableau it lands on the first foundation pile.
+      // Axis 1 jumps sections; on this adapter negative is forward, so from the tableau it lands on the first foundation pile.
       await pushAxis(page, 1, -0.9);
       await expect(page.getByTestId('foundation-0')).toHaveAttribute('data-focused', 'true');
       await expect(page.getByTestId('tableau-run-0')).not.toHaveAttribute('data-focused', 'true');
 
-      // ...and positive goes backwards, entering the tableau from its far end
-      // because that is where stepping back would have arrived.
+      // ...and positive goes backwards, entering the tableau from its far end because that is where stepping back would have arrived.
       await pushAxis(page, 1, 0.9);
       await expect(page.getByTestId('tableau-run-6')).toHaveAttribute('data-focused', 'true');
     });
 
     test('offers the choice even when a mapping is already saved', async ({ page }) => {
-      // The reported bug: an existing mapping hid the picker, so a player who
-      // had been using the pad never saw it and could not switch controllers.
+      // An existing mapping must not hide the variant picker.
       await openPadBindings(
         page,
         { 'button:6': { kind: 'game-event', event: { type: 'draw' } } },
@@ -1292,8 +1193,7 @@ test.describe('shipped pad profiles', () => {
     });
 
     test('the choice appears only after the pad is first used', async ({ page }) => {
-      // Chrome reports no pads until one is touched, so a freshly launched
-      // browser shows nothing until then. The panel says so.
+      // Chrome reports no pads until one is touched, so a freshly launched browser shows nothing until then. The panel says so.
       await page.addInitScript(() => {
         const pressed = new Set();
         let revealed = false;
@@ -1341,9 +1241,7 @@ test.describe('shipped pad profiles', () => {
   });
 
   test('each pad keeps its own layout, so a new pad is not misread', async ({ page }) => {
-    // The reported bug: a mapping saved while using the Pi-Hut adapter was
-    // applied to the arcade stick too, so the stick showed Button 2 for Act
-    // and looked unconfigured. Layouts are now stored per pad.
+    // A layout saved for one pad must never apply to another (D12).
     await installPad(page, 'usb gamepad            (Vendor: 0810 Product: e501)');
     await page.addInitScript(([key, mapping]) => {
       localStorage.setItem(key, mapping);
@@ -1418,8 +1316,7 @@ test.describe('shipped pad profiles', () => {
     });
 
     test('axis 1 jumps sections while axis 0 steps piles', async ({ page }) => {
-      // The shipped constants bind the stick to axes 0 and 1. (The source
-      // comment claims 1 and 2; the constants are what run.)
+      // The shipped constants bind the stick to axes 0 and 1. (The source comment claims 1 and 2; the constants are what run.)
       await openWithDefaultPad(page, STICK);
       await showControllers(page);
       await expect(page.getByTestId('gamepad-binding-focus-next')).toHaveText('Axis 0 →');
@@ -1450,8 +1347,7 @@ test.describe('shipped pad profiles', () => {
   });
 
   test('matches the Xbox pad when Firefox prefixes its hardware ids', async ({ page }) => {
-    // Firefox reports `045e-02fd-<name>`. It used to match no profile at all,
-    // so the pad showed its drawing with nothing bound and nothing lit.
+    // Firefox reports `045e-02fd-<name>`. It used to match no profile at all, so the pad showed its drawing with nothing bound and nothing lit.
     await openWithDefaultPad(page, '045e-02fd-Xbox Wireless Controller');
     await showControllers(page);
 
@@ -1570,9 +1466,7 @@ test.describe('pointer play', () => {
     const wasteCard = page.getByTestId('waste-card').first().getByTestId('card');
     await wasteCard.click();
 
-    // Whatever was drawn, a click on a column must resolve as a drop attempt,
-    // so the waste card either moves (legal) or stays put (illegal) - it must
-    // never stay selected while another card is also selected.
+    // A click on a column is a drop attempt, so a card never stays selected alongside another.
     await page.getByTestId('tableau-5').click();
 
     const selected = page.locator('[data-testid="card"][data-selected="true"]');
@@ -1580,8 +1474,7 @@ test.describe('pointer play', () => {
   });
 
   test('double-clicking the top waste card sends it to its foundation', async ({ page }) => {
-    // Seed 1 deals A♦ as the next card in the deck, so one draw puts an Ace
-    // that is legal for the diamond foundation (pile 2) on the waste.
+    // Seed 1 deals A♦ as the next card in the deck, so one draw puts an Ace that is legal for the diamond foundation (pile 2) on the waste.
     await page.goto('/?resumeSeed=1');
     await expect(board(page)).toBeVisible();
     await deck(page).click();
@@ -1627,9 +1520,7 @@ test.describe('pointer play', () => {
   test('double-clicking a buried face-up card does not move the run above it', async ({
     page,
   }) => {
-    // Seed 197 tops column 3 with 2♣ and column 4 with 3♥. Moving the 2♣ onto
-    // the 3♥ leaves the 3♥ face up but no longer on top, which is the case a
-    // naive "send the clicked card's run" would get wrong.
+    // Seed 197 leaves 3♥ face up but buried, which a naive send of the clicked run would get wrong.
     await page.goto('/?resumeSeed=197');
     await expect(board(page)).toBeVisible();
 
@@ -1638,14 +1529,11 @@ test.describe('pointer play', () => {
     await page.keyboard.press('3');
     await expect(page.getByTestId('tableau-2').getByTestId('card').last()).toHaveAttribute('data-card', '2♣');
 
-    // Face-down cards do not render as `card`, so the first face-up one is
-    // the 3♥ that is now buried under the 2♣.
+    // Face-down cards do not render as `card`, so the first face-up one is the 3♥ that is now buried under the 2♣.
     const buried = page.getByTestId('tableau-2').getByTestId('card').first();
     await expect(buried).toHaveAttribute('data-card', '3♥');
 
-    // Cards are fanned, so only the strip above the next card is clickable.
-    // Clicking the middle of a buried card would land on its neighbour, which
-    // is what a player sees too.
+    // Only the strip above the next card is clickable, as on the real table.
     await buried.dblclick({ position: { x: 8, y: 6 } });
 
     // Nothing moved: only the pile's top card is playable.
@@ -1654,9 +1542,7 @@ test.describe('pointer play', () => {
   });
 
   test('a card already in hand does not hijack the double-click', async ({ page }) => {
-    // Seed 18 draws 9♥ to the waste and tops column 1 with A♣. Selecting the
-    // waste first means the opening click of the double-click is spent trying
-    // to drop the 9♥ onto the Ace, so the two gestures genuinely overlap.
+    // Seed 18 makes the double-click's first click a drop attempt, so the two gestures overlap.
     await page.goto('/?resumeSeed=18');
     await expect(board(page)).toBeVisible();
     await deck(page).click();
@@ -1666,8 +1552,7 @@ test.describe('pointer play', () => {
     await expect(columnAce).toHaveAttribute('data-card', 'A♣');
     await columnAce.dblclick();
 
-    // The wasted 9♥ cannot sit on an Ace, so it stays put; the Ace still goes
-    // to its foundation.
+    // The wasted 9♥ cannot sit on an Ace, so it stays put; the Ace still goes to its foundation.
     await expect(page.getByTestId('foundation-3').getByTestId('card')).toHaveAttribute('data-card', 'A♣');
     await expect(page.getByTestId('waste-card').getByTestId('card')).toHaveAttribute('data-card', '9♥');
     await expect(page.getByTestId('tableau-0').getByTestId('card')).toHaveCount(0);
@@ -1701,8 +1586,7 @@ test.describe('pointer play', () => {
   });
 
   test('clicking the deck draws without dropping a tableau selection', async ({ page }) => {
-    // Same behaviour as the D key: drawing is not a deselect, so a card in
-    // hand survives it. Pointer input must not invent a different rule.
+    // Same behaviour as the D key: drawing is not a deselect, so a card in hand survives it. Pointer input must not invent a different rule.
     await page.goto('/');
     const card = page.getByTestId('tableau-0').getByTestId('card').first();
     await card.click();

@@ -159,10 +159,7 @@ describe('bindings', () => {
   });
 
   it('migrates a layout saved by the earlier per-verb design', () => {
-    // The author's real Xbox layout. `select-waste` collapses into `activate`,
-    // as does `confirm`, and column stepping becomes section-local stepping.
-    // `foundation` is left alone: it is a real action again, so an old layout
-    // keeps sending from its dedicated button.
+    // The author's real Xbox layout. `select-waste` collapses into `activate`, as does `confirm`, and column stepping becomes section-local stepping. `foundation` is left alone: it is a real action again, so an old layout keeps sending from its dedicated button.
     const legacy = {
       'button:2': { kind: 'game-event', event: { type: 'draw' } },
       'button:0': { kind: 'game-event', event: { type: 'foundation' } },
@@ -214,8 +211,7 @@ describe('bindings', () => {
   });
 
   it('keeps each pad\'s layout separate', () => {
-    // The bug this fixes: a stick plugged in after a SNES pad inherited the
-    // SNES buttons, because one mapping was shared by every device.
+    // The bug this fixes: a stick plugged in after a SNES pad inherited the SNES buttons, because one mapping was shared by every device.
     const storage = memoryStorage();
 
     saveGamepadBindings(storage, 'Pad A', assignBinding({}, 'button:2', DRAW));
@@ -229,17 +225,14 @@ describe('bindings', () => {
   });
 
   it('discards a layout saved by the old global key rather than misattributing it', () => {
-    // The old key recorded no pad, so it cannot be attributed. Adopting it gave
-    // one controller's buttons to whichever pad connected first; the shipped
-    // profile is the safer answer.
+    // The old key recorded no pad, so it cannot be attributed. Adopting it gave one controller's buttons to whichever pad connected first; the shipped profile is the safer answer.
     const storage = memoryStorage();
     storage.setItem(LEGACY_GAMEPAD_BINDINGS_STORAGE_KEY, JSON.stringify({ 'button:4': DRAW }));
 
     expect(loadGamepadBindings(storage, 'Pad A')).toEqual({});
     expect(storage.getItem(LEGACY_GAMEPAD_BINDINGS_STORAGE_KEY)).toBeNull();
 
-    // No pad is left believing it has a saved mapping, so every pad falls back
-    // to its own shipped profile.
+    // No pad is left believing it has a saved mapping, so every pad falls back to its own shipped profile.
     expect(hasStoredBindings(storage, 'Pad A')).toBe(false);
     expect(loadGamepadBindings(storage, 'Pad B')).toEqual({});
     expect(hasStoredBindings(storage, 'Pad B')).toBe(false);
@@ -292,26 +285,20 @@ describe('bindings', () => {
   });
 
   it('binds only the actions a cursor cannot express', () => {
-    // Picking a card up, moving it and sending it to a foundation are all
-    // `activate`, so binding them separately would ask the player to learn the
-    // game twice. What is left are the verbs with no pile to point at.
+    // Picking a card up, moving it and sending it to a foundation are all `activate`, so binding them separately would ask the player to learn the game twice. What is left are the verbs with no pile to point at.
     const boundEventTypes = new Set(
       GAMEPAD_ACTIONS.flatMap((definition) =>
         definition.action.kind === 'game-event' ? [definition.action.event.type] : []
       )
     );
 
-    // `foundation` is back as an optional dedicated action: some pads have a
-    // spare button, and it is the only way to send from the pile you are
-    // holding without first moving the cursor to a foundation. Narrowing a run
-    // now lives on Act, so both keyboard verbs are reachable.
+    // `foundation` is back as an optional dedicated action: some pads have a spare button, and it is the only way to send from the pile you are holding without first moving the cursor to a foundation. Narrowing a run now lives on Act, so both keyboard verbs are reachable.
     expect(boundEventTypes).toEqual(new Set(['foundation', 'draw', 'cancel', 'new-game']));
     expect(GAMEPAD_ACTIONS.map((definition) => definition.action.kind)).toContain('activate');
   });
 
   it('covers every pile the game can act on with a cursor stop', () => {
-    // Waste, seven columns and four foundation piles; the ring visits all of
-    // them, which is what keeps `activate` able to reach every move.
+    // Waste, seven columns and four foundation piles; the ring visits all of them, which is what keeps `activate` able to reach every move.
     expect(FOCUS_RING).toHaveLength(12);
     expect(new Set(FOCUS_RING.map((stop) => stop.section))).toEqual(
       new Set(['waste', 'tableau', 'foundation'])
@@ -348,23 +335,19 @@ describe('pad profiles', () => {
     });
 
     it('still matches when only the name is reported', () => {
-      // Some environments do not expose the ids. The name is all there is, so
-      // the profile falls back to it rather than leaving the pad unbound.
+      // Some environments do not expose the ids. The name is all there is, so the profile falls back to it rather than leaving the pad unbound.
       expect(profileForPadId('USB Gamepad')?.label).toBe('Pi-Hut SNES controller');
       expect(profileForPadId('usb gamepad            ')?.label).toBe('Pi-Hut SNES controller');
     });
 
     it('trusts ids over the name when they disagree', () => {
-      // A different device that also calls itself "USB Gamepad" must not be
-      // given an SNES layout just because the name collides.
+      // A different device that also calls itself "USB Gamepad" must not be given an SNES layout just because the name collides.
       expect(profileForPadId('usb gamepad (Vendor: 1234 Product: abcd)')).toBeNull();
       expect(profileForPadId('USB Gamepad (Vendor: 0810 Product: 1234)')).toBeNull();
     });
 
     it('ships the SNES layout, stepping on the d-pad axes the adapter reports', () => {
-      // The d-pad arrives as axes on this adapter, not as buttons: left/right
-      // on axis 0, up/down on axis 1. An earlier layout bound buttons 4/5 and
-      // could never fire on hardware that only sends axes.
+      // The d-pad arrives as axes on this adapter, not as buttons: left/right on axis 0, up/down on axis 1. An earlier layout bound buttons 4/5 and could never fire on hardware that only sends axes.
       expect(profileForPadId(REPORTED)?.bindings).toEqual({
         'button:1': { kind: 'game-event', event: { type: 'cancel' } },
         'button:2': { kind: 'activate' },
@@ -385,8 +368,7 @@ describe('pad profiles', () => {
   });
 
   it('normalises a name without leaving the id bracket behind', () => {
-    // Stripping the `Vendor:` tail must not leave a dangling parenthesis, or
-    // every stored key would be subtly wrong.
+    // Stripping the `Vendor:` tail must not leave a dangling parenthesis, or every stored key would be subtly wrong.
     expect(normalisePadId('usb gamepad            (Vendor: 0810 Product: e501)')).toBe('usb gamepad');
     expect(normalisePadId('Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'))
       .toBe('xbox wireless controller standard gamepad');
@@ -408,8 +390,7 @@ describe('pad profiles', () => {
   });
 
   it('reads the hardware ids Firefox prefixes', () => {
-    // Firefox reports `045e-02fd-<name>` instead of a bracketed suffix. Missing
-    // this left the pad unbound, because the profile matches on ids.
+    // Firefox reports `045e-02fd-<name>` instead of a bracketed suffix. Missing this left the pad unbound, because the profile matches on ids.
     expect(parseHardwareIds('045e-02fd-Xbox Wireless Controller')).toEqual({
       vendor: '045e',
       product: '02fd',
@@ -450,8 +431,7 @@ describe('pad profiles', () => {
   });
 
   it('resolves only the pad in play, not whichever pad happens to be connected', () => {
-    // The bindings belong to the first pad, so the profile must too. Scanning
-    // the rest would apply one controller's layout to a different device.
+    // The bindings belong to the first pad, so the profile must too. Scanning the rest would apply one controller's layout to a different device.
     expect(
       resolveBindings({}, false, ['Sony DualSense (STANDARD GAMEPAD)', XBOX]).profile
     ).toBeNull();
@@ -468,8 +448,7 @@ describe('pad profiles', () => {
   });
 
   it('treats a deliberately cleared mapping as the player\'s choice', () => {
-    // An empty object is indistinguishable from a fresh install in memory, so
-    // the distinction is storage presence - which `hasStored` carries.
+    // An empty object is indistinguishable from a fresh install in memory, so the distinction is storage presence - which `hasStored` carries.
     expect(resolveBindings({}, true, [XBOX])).toEqual({ bindings: {}, profile: null });
   });
 });
@@ -484,8 +463,7 @@ describe('the classic arcade controller', () => {
   });
 
   it('ships the stick layout as the source defines it, on axes 0 and 1', () => {
-    // Pinned to the shipped constants. Note the source comment says axes 1/2;
-    // the constants say 0/1, and the constants are what run.
+    // Pinned to the shipped constants. Note the source comment says axes 1/2; the constants say 0/1, and the constants are what run.
     expect(profileForPadId(STICK)?.bindings).toEqual({
       'button:0': { kind: 'activate' },
       'button:1': { kind: 'game-event', event: { type: 'draw' } },
@@ -499,8 +477,7 @@ describe('the classic arcade controller', () => {
   });
 
   it('does not match on its generic name alone', () => {
-    // `Generic USB Joystick` would claim unrelated pads, so the name is not a
-    // fallback here the way it is for the Pi-Hut adapter.
+    // `Generic USB Joystick` would claim unrelated pads, so the name is not a fallback here the way it is for the Pi-Hut adapter.
     expect(profileForPadId('Generic USB Joystick')).toBeNull();
     expect(profileForPadId('Generic USB Joystick (Vendor: 1234 Product: 5678)')).toBeNull();
   });
@@ -510,8 +487,7 @@ describe('pads that share a device id', () => {
   const ADAPTER = 'usb gamepad            (Vendor: 0810 Product: e501)';
 
   it('offers both controllers on the one id the adapter reports', () => {
-    // The Pi-Hut adapter reports its own ids, not the pad's, so the id cannot
-    // say whether a SNES or a Genesis pad is attached.
+    // The Pi-Hut adapter reports its own ids, not the pad's, so the id cannot say whether a SNES or a Genesis pad is attached.
     expect(profilesForPadId(ADAPTER).map((profile) => profile.id)).toEqual([
       'snes-usb',
       'genesis-usb',
@@ -542,8 +518,7 @@ describe('pads that share a device id', () => {
   });
 
   it('remembers a choice independently of the hardware-id suffix', () => {
-    // Stored against the normalised name, so it survives Chrome changing the
-    // ids it appends.
+    // Stored against the normalised name, so it survives Chrome changing the ids it appends.
     const choices = { [normalisePadId(ADAPTER)]: 'genesis-usb' };
     expect(
       resolveBindings({}, false, ['usb gamepad (Vendor: 0810 Product: e501)'], choices).profile?.id
@@ -574,11 +549,7 @@ describe('pads that share a device id', () => {
 });
 
 describe('ordering inputs', () => {
-  /**
-   * `seenInputs` is rendered as a list under the drawing, so its order is what
-   * the player reads. It has to be a total order over the pad's inputs, or the
-   * list reshuffles every time a new button is pressed.
-   */
+  /** A total order keeps the on-screen list from reshuffling as buttons are pressed. */
   it('orders buttons before axes, whatever their indices', () => {
     expect(compareInputs('button:0', 'axis:0:+')).toBeLessThan(0);
     expect(compareInputs('axis:0:+', 'button:5')).toBeGreaterThan(0);
@@ -609,8 +580,7 @@ describe('ordering inputs', () => {
   });
 
   it('falls back to text order for anything it cannot parse', () => {
-    // Nothing in the app produces an unparseable key, but the comparator is
-    // exported and a thrown error here would take out the whole list.
+    // Nothing in the app produces an unparseable key, but the comparator is exported and a thrown error here would take out the whole list.
     expect(compareInputs('junk', 'button:1')).toBeGreaterThan(0);
     expect(compareInputs('button:1', 'junk')).toBeLessThan(0);
     expect(compareInputs('junk', 'alskdf')).toBeGreaterThan(0);
@@ -769,8 +739,7 @@ describe('gamepad tracker', () => {
   });
 
   it('keeps reporting a held input on every frame, unlike the press signal', () => {
-    // `inputs` is rising edges; `held` is state. The overlay needs the second,
-    // or a light would only flash for the frame the button went down.
+    // `inputs` is rising edges; `held` is state. The overlay needs the second, or a light would only flash for the frame the button went down.
     const tracker = trackerWith({ 'button:0': DRAW });
     tracker.poll([pad({ pressed: [0] })], 0);
 
@@ -779,8 +748,7 @@ describe('gamepad tracker', () => {
   });
 
   it('orders several pads by index, not by the order they are reported', () => {
-    // `getGamepads` returns a sparse array whose order is not guaranteed, so the
-    // list shown to the player has to be sorted or it can jump around.
+    // `getGamepads` returns a sparse array whose order is not guaranteed, so the list shown to the player has to be sorted or it can jump around.
     const tracker = trackerWith();
     tracker.poll([pad({ index: 2 }), pad({ index: 0 })], 0);
 
@@ -788,8 +756,7 @@ describe('gamepad tracker', () => {
   });
 
   it('remembers every input a pad has ever reported, so none stays invisible', () => {
-    // The tester lists these under the drawing; an input that vanished on
-    // release would make a working button look like a broken one.
+    // The tester lists these under the drawing; an input that vanished on release would make a working button look like a broken one.
     const tracker = trackerWith();
     tracker.poll([pad({ pressed: [1] })], 0);
     tracker.poll([pad({ pressed: [] })], 16);
@@ -818,8 +785,7 @@ describe('gamepad tracker', () => {
   });
 
   it('stops reporting a disconnected pad as active', () => {
-    // The panel names the pad that last did something; naming one that is no
-    // longer plugged in would be a lie the player cannot act on.
+    // The panel names the pad that last did something; naming one that is no longer plugged in would be a lie the player cannot act on.
     const tracker = trackerWith();
     tracker.poll([pad({ index: 0, pressed: [0] })], 0);
     expect(tracker.active()).toMatchObject({ index: 0 });
@@ -839,10 +805,7 @@ describe('gamepad tracker', () => {
   });
 
   it('does not call a replacement pad active just because it reused a slot', () => {
-    // The browser reuses the lowest free index, so a pad plugged in after a
-    // disconnect arrives in the old one. Forgetting the active pad on
-    // disconnect is what stops that new pad - which has never been pressed -
-    // from being announced as the one in use.
+    // The browser reuses the lowest free index, so a pad plugged in after a disconnect arrives in the old one. Forgetting the active pad on disconnect is what stops that new pad - which has never been pressed - from being announced as the one in use.
     const tracker = trackerWith();
     tracker.poll([pad({ index: 0, pressed: [0] })], 0);
 
@@ -871,8 +834,7 @@ describe('gamepad tracker', () => {
   });
 
   it('stops naming a pad as active once it vanishes without a disconnect event', () => {
-    // A pad can disappear from the reported set without the browser firing
-    // `gamepaddisconnected`. The panel must not keep naming a pad that is gone.
+    // A pad can disappear from the reported set without the browser firing `gamepaddisconnected`. The panel must not keep naming a pad that is gone.
     const tracker = trackerWith();
     tracker.poll([pad({ index: 0, pressed: [0] })], 0);
     expect(tracker.active()).toMatchObject({ index: 0 });
@@ -884,15 +846,13 @@ describe('gamepad tracker', () => {
   });
 
   it('does not care about an input compared against itself', () => {
-    // `Array.prototype.sort` may compare an element with itself; a non-zero
-    // answer there would make the order unstable.
+    // `Array.prototype.sort` may compare an element with itself; a non-zero answer there would make the order unstable.
     expect(compareInputs('button:1', 'button:1')).toBe(0);
     expect(compareInputs('axis:0:+', 'axis:0:+')).toBe(0);
   });
 
   it('treats an analogous button value as pressed when it passes the threshold', () => {
-    // Some pads report an analogue trigger through `value` without ever setting
-    // `pressed`, so the value has to be read as well.
+    // Some pads report an analogue trigger through `value` without ever setting `pressed`, so the value has to be read as well.
     const tracker = trackerWith();
     const analog = pad();
     const result = tracker.poll(
@@ -927,8 +887,7 @@ describe('gamepad tracker', () => {
 
 describe('observe mode', () => {
   it('mirrors a pad without acting on its bindings', () => {
-    // The controller screen must not move a card behind the panel it is
-    // showing, so a bound button reports itself and nothing else.
+    // The controller screen must not move a card behind the panel it is showing, so a bound button reports itself and nothing else.
     const tracker = createGamepadTracker(() => ({ 'button:0': DRAW }), () => ({ observe: true }));
 
     const result = tracker.poll([pad({ pressed: [0] })], 0);
@@ -940,8 +899,7 @@ describe('observe mode', () => {
   });
 
   it('can switch between playing and observing without losing track of the pad', () => {
-    // The screen that is showing decides this, and changing screens must not
-    // make the tracker forget which pads it has seen.
+    // The screen that is showing decides this, and changing screens must not make the tracker forget which pads it has seen.
     let observe = true;
     const tracker = createGamepadTracker(() => ({ 'button:1': DRAW }), () => ({ observe }));
 
@@ -1001,8 +959,7 @@ describe('stepFocus', () => {
   });
 
   it('carries on into the foundations after the last column', () => {
-    // The reason this matters: a pad with only two shoulder buttons could
-    // never reach the foundations if stepping wrapped inside the tableau.
+    // The reason this matters: a pad with only two shoulder buttons could never reach the foundations if stepping wrapped inside the tableau.
     expect(stepFocus({ section: 'tableau', index: 6 }, 1)).toEqual({
       section: 'foundation',
       index: 0,
@@ -1022,8 +979,7 @@ describe('stepFocus', () => {
   });
 
   it('matches the documented walk: 11 steps back from tableau 4 lands on tableau 5', () => {
-    // From the bug report: the whole ring is 12 stops, so 12 presses return to
-    // the start and 11 presses land one short of it.
+    // From the bug report: the whole ring is 12 stops, so 12 presses return to the start and 11 presses land one short of it.
     let focus: GamepadFocus | null = { section: 'tableau', index: 3 };
     const visited: string[] = [];
     for (let i = 0; i < 11; i++) {
@@ -1048,11 +1004,7 @@ describe('stepFocus', () => {
   });
 
   it('recovers from a focus that is not on the ring at all', () => {
-    // Defensive: a stale or hand-edited cursor could name a pile that does not
-    // exist. Stepping then restarts from the default start rather than
-    // indexing through -1.
-    // It restarts from the default start and then takes the requested step, so
-    // the result is one pile along from that start - not the start itself.
+    // Defensive: a stale or hand-edited cursor could name a pile that does not exist. Stepping then restarts from the default start rather than indexing through -1. It restarts from the default start and then takes the requested step, so the result is one pile along from that start - not the start itself.
     expect(stepFocus({ section: 'tableau', index: 99 }, 1)).toEqual({
       section: 'tableau',
       index: 1,
@@ -1094,8 +1046,7 @@ describe('switchSection', () => {
   });
 
   it('enters the neighbouring section from the side it is travelling towards', () => {
-    // Jumping back from the waste lands on the last foundation pile, exactly
-    // where stepping back would; jumping forward from it lands on the first.
+    // Jumping back from the waste lands on the last foundation pile, exactly where stepping back would; jumping forward from it lands on the first.
     expect(switchSection({ section: 'waste', index: 0 }, -1)).toEqual({
       section: 'foundation',
       index: 3,
@@ -1111,8 +1062,7 @@ describe('switchSection', () => {
   });
 
   it('agrees with stepping about where a boundary is crossed', () => {
-    // A jump is just a longer step, so both verbs must land on the same pile
-    // when the boundary is the very next stop.
+    // A jump is just a longer step, so both verbs must land on the same pile when the boundary is the very next stop.
     expect(switchSection({ section: 'tableau', index: 6 }, 1)).toEqual(
       stepFocus({ section: 'tableau', index: 6 }, 1)
     );
@@ -1137,8 +1087,7 @@ describe('switchSection', () => {
   });
 
   it('reaches every section from anywhere, which is what stepping must also do', () => {
-    // Both verbs have to be able to leave any section, or a limited pad is
-    // trapped again.
+    // Both verbs have to be able to leave any section, or a limited pad is trapped again.
     let jumping: GamepadFocus = { section: 'tableau', index: 3 };
     const seen = new Set<string>();
     for (let i = 0; i < 3; i++) {

@@ -7,14 +7,7 @@ import type { GamepadBindings } from '@/lib/input/gamepad/bindings';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/**
- * The contract between bindings and drawings.
- *
- * Each pad is its own JSX view, and the `inputs` map is the only thing that ties
- * a binding key to a drawn control. These tests pin that link: a binding lights
- * the element named by the map, and a taught control overrides the drawing
- * without touching artwork.
- */
+/** Pins the input map: a binding lights the control it names, and a lesson overrides it (D23). */
 function render(ui: React.ReactElement): { container: HTMLDivElement; root: Root } {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -44,8 +37,7 @@ describe('pad views', () => {
         entry.definition.id
       );
 
-      // Every control the definition names must actually be drawn, or the map
-      // would point at nothing.
+      // Every control the definition names must actually be drawn, or the map would point at nothing.
       for (const control of new Set(Object.values(entry.definition.inputs))) {
         if (!control) continue;
         const drawn = container.querySelector(`[data-control="${control}"]`);
@@ -62,8 +54,7 @@ describe('pad views', () => {
   });
 
   it('lights the control a binding key maps to, not a hard-coded one', () => {
-    // `button:0` is A on this pad. Binding it lights `a`, and nothing else -
-    // this is the mapping the user asked to be able to edit in one place.
+    // `button:0` is A on this pad. Binding it lights `a`, and nothing else - this is the mapping the user asked to be able to edit in one place.
     const bindings: GamepadBindings = { 'button:0': { kind: 'activate' } };
     const { container, root } = render(
       createElement(PadOverlay, {
@@ -87,8 +78,7 @@ describe('pad views', () => {
   });
 
   it('lights every input a control is taught, even if the drawing guessed another', () => {
-    // A taught control answers to the pressed input instead of the drawing's
-    // guess, which is what makes a wrong drawing fixable without editing it.
+    // A taught control answers to the pressed input instead of the drawing's guess, which is what makes a wrong drawing fixable without editing it.
     const { container, root } = render(
       createElement(PadOverlay, {
         diagram: diagramFor('xbox-wireless'),

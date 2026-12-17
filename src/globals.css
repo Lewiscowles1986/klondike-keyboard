@@ -3,11 +3,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/**
- * The palette is taken from the artwork in `public/social-preview.png`: a deep
- * green table lit from above, electric cyan outlines, a warm gold for the
- * headline, and a near-black violet for the surround.
- */
+/* The palette from `public/social-preview.png`: green felt, cyan outlines, gold headings. */
 :root {
   --background: 160 60% 6%;
   --foreground: 160 20% 96%;
@@ -115,11 +111,7 @@
 }
 
 @layer components {
-  /**
-   * The table: a radial pool of light over a dark felt, with the vignette and
-   * faint grid lines the artwork uses. Sizing is intrinsic so it fills any
-   * viewport without a fixed aspect ratio.
-   */
+  /* A radial pool of light over dark felt, sized intrinsically to fill any viewport. */
   .table-surface {
     background-color: hsl(var(--felt));
     background-image:
@@ -234,18 +226,7 @@
   }
 }
 
-/*
- * Card sizing.
- *
- * Deliberately unlayered. A `@media` block inside `@layer components` loses to
- * the unlayered `:root` that declares the defaults, so the responsive sizes
- * would never win - the whole table would stay desktop-sized on a phone.
- */
-/*
- * The card columns must fit the smallest phone without horizontal scrolling.
- * Seven columns plus gaps must fit 320px, so the CSS variables are narrowed
- * rather than each element carrying its own breakpoint.
- */
+/* Card sizing, deliberately unlayered: a layered `@media` would lose to the `:root` defaults (D22). */
 @media (max-width: 420px) {
   :root {
     --card-width: 2.6rem;
@@ -278,11 +259,7 @@
   }
 }
 
-/*
- * Short landscape screens (a phone held sideways, or a tablet on a stand)
- * have less vertical room for a fan. Compressing it keeps a full tableau on
- * screen without scrolling.
- */
+/* Short landscape screens have less room for a fan. */
 @media (max-height: 520px) and (orientation: landscape) {
   :root {
     --card-width: 2.6rem;
@@ -295,11 +272,7 @@
     display: none;
   }
 
-  /*
-   * The chrome is what pushes a short landscape screen past the viewport, not
-   * the table, so it is the chrome that is tightened. Scrolling is still
-   * available as a fallback, but a full hand should fit without it.
-   */
+  /* The chrome, not the table, is what overflows a short landscape screen. */
   .landscape-tight {
     padding-top: 0.25rem;
     padding-bottom: 0.25rem;
@@ -320,11 +293,7 @@
   }
 }
 
-/*
- * Pad controls are SVG groups rather than buttons, so the browser's focus ring
- * does not apply. They are still keyboard-operable (the overlay spells out
- * Enter and Space), so they need a visible focus state of their own.
- */
+/* Pad controls are SVG groups, so they need their own focus ring. */
 @layer components {
   .pad-control:focus-visible {
     outline: 2px solid hsl(var(--neon-gold));

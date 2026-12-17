@@ -66,8 +66,7 @@ describe('resolvePointerTarget', () => {
   });
 
   it('leaves other double-clicks to their single-click behaviour', () => {
-    // A double-click on the deck is two draws, which is what a player
-    // double-clicking "draw" would expect; it must not become a foundation move.
+    // A double-click on the deck is two draws, which is what a player double-clicking "draw" would expect; it must not become a foundation move.
     expect(resolvePointerTarget({ kind: 'deck' }, true)).toEqual({ type: 'draw' });
     expect(resolvePointerTarget({ kind: 'board' }, true)).toEqual({ type: 'cancel' });
     expect(resolvePointerTarget({ kind: 'foundation', pile: 0, isEmpty: false }, true)).toEqual({

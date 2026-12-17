@@ -129,8 +129,7 @@ test('the win overlay is absent during normal play', async ({ page }) => {
 });
 
 test('documents the keys on the settings screen, not over the table', async ({ page }) => {
-  // The reference used to sit under the board, which squeezed the table on a
-  // phone. It now has a screen of its own.
+  // The reference used to sit under the board, which squeezed the table on a phone. It now has a screen of its own.
   await expect(page.getByText('Controls:', { exact: false })).toHaveCount(0);
 
   await page.getByTestId('nav-desktop-settings').click();

@@ -8,7 +8,9 @@
     "start": "vite preview",
     "lint": "eslint .",
     "test": "jest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "docs:generate": "ts-node --project scripts/tsconfig.json --transpile-only -r ./scripts/alias-hook.cjs scripts/generate-docs.ts",
+    "docs:screenshots": "playwright test --config=playwright.screenshots.config.ts"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.5.3",

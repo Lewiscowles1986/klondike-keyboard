@@ -4,15 +4,7 @@ import { GamepadControls } from '@/components/gamepad-controls';
 import { Panel } from '@/components/panel';
 import type { GamepadInputState } from '@/lib/input/gamepad/use-gamepad-input';
 
-/**
- * The controllers screen.
- *
- * Its whole reason for existing is that a pad cannot be tested from a table
- * squeezed under the board: you need somewhere to press every button and see
- * what the browser makes of it, while the game itself is not on screen. The
- * pad hook runs in observe mode here, so a bound button cannot play a card
- * behind the panel.
- */
+/** The controllers screen, which tests a pad with the hook in observe mode (D19). */
 export function ControllersScreen({ gamepad }: { gamepad: GamepadInputState }) {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-3 px-2 pb-4 sm:px-4">

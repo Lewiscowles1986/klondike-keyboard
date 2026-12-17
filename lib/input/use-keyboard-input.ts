@@ -6,25 +6,11 @@ import { createKeyPressGuard } from './key-press-guard';
 import { shouldPreventDefault } from './browser-keys';
 
 export type KeyboardInputOptions = {
-  /**
-   * When false the game stops listening and stops taking focus. Screens use
-   * this so a key pressed on a menu or in a settings field is never also a
-   * game action.
-   */
+  /** When false the listener and focus handling are off, so a menu's keys never play the game (D18). */
   enabled?: boolean;
 };
 
-/**
- * Translates physical key presses into game events on `emitter`.
- *
- * - The board is focused on mount, so the page is playable without a click.
- * - Keys are ignored while the tab is hidden, and any key that was held as the
- *   tab lost focus is forgotten, so it cannot stay "stuck" afterwards.
- * - A key the game acts on has its browser default suppressed, which is what
- *   lets it be bound at all: without that, Space scrolls the page and a
- *   punctuation key opens the browser's own find bar. See `browser-keys.ts`
- *   for exactly which presses are claimed and which are left alone.
- */
+/** Turns key presses into game events, and keeps focus on the board while playing (D6, D7, D18). */
 export function useKeyboardInput(
   emitter: Emitter<GameEvent>,
   boardRef: RefObject<HTMLElement | null>,
@@ -39,14 +25,12 @@ export function useKeyboardInput(
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (document.visibilityState === 'hidden') return;
-      // Leave browser and OS shortcuts alone.
       if (event.ctrlKey || event.metaKey || event.altKey) return;
 
       const key = event.key.toLowerCase();
       const gameEvent = resolveKeyBinding(key, event.shiftKey, event.code);
 
-      // Suppress the browser default before deciding whether to act: a held
-      // key repeats, and each repeat would otherwise scroll the page.
+      // Before the repeat check, so a held key cannot scroll once per auto-repeat.
       if (
         shouldPreventDefault(event, {
           hasBinding: gameEvent !== null,
@@ -89,8 +73,7 @@ export function useKeyboardInput(
 
     const refocusWhenIdle = () => {
       if (document.visibilityState === 'hidden') return;
-      // Reclaim focus only if nothing meaningful has taken it, so a text field
-      // or a button keeps focus when the user returns to the tab.
+      // Only when nothing meaningful has focus, so a text field or button keeps it.
       const active = document.activeElement;
       if (!active || active === document.body) {
         boardRef.current?.focus({ preventScroll: true });

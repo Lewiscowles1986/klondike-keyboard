@@ -4,20 +4,7 @@ import type { GamepadBindings, GamepadInputKey } from '@/lib/input/gamepad/bindi
 import type { LearnedLayout } from '@/lib/input/gamepad/learned-layouts';
 import { padCoverage, type PadEntry } from '@/components/pads';
 
-/**
- * The pad drawing: one component per pad, selected by id.
- *
- * Nothing here is generated from a coordinate table. Each pad's view is its own
- * JSX in `components/pads`, because a drawing is layout and layout that is
- * computed from data ends up subtly wrong - a stick in the wrong place, an
- * arrow that cannot light. What this component does is pick the view for the
- * pad and pass it the state a drawing needs: what is held, what is bound, and
- * what was taught.
- *
- * The link back to `bindings.ts` is each definition's `inputs` map, whose keys
- * are bindings and whose values are control names. Remapping a button is
- * therefore a change to that map, not to a drawing.
- */
+/** Picks the drawing for a pad and passes it the state every drawing needs (D23). */
 export type PadOverlayProps = {
   /** The pad whose drawing to show. */
   diagram: PadEntry;
@@ -26,7 +13,7 @@ export type PadOverlayProps = {
   held: readonly GamepadInputKey[];
   /** Every input the pad has reported, so unseen ones can still be shown. */
   seenInputs?: readonly GamepadInputKey[];
-  /** The last input seen, so a quick press still shows after it is released. */
+  /** The last input seen, so a quick press still shows after release. */
   lastInput: GamepadInputKey | null;
   /** Draws the action next to each control instead of only on hover. */
   showLabels?: boolean;

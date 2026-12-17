@@ -1,13 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-/**
- * Guards the generated service worker's logic.
- *
- * The worker only exists in a build, so it cannot be imported. Its template is
- * read here instead: this asserts the behaviour that keeps the game playable
- * offline, which is not otherwise covered by a unit test.
- */
+/** Guards the worker's template, which cannot be imported because it only exists in a build. */
 const template = readFileSync(resolve(process.cwd(), 'sw/sw-template.js'), 'utf8');
 
 describe('service worker template', () => {
@@ -17,10 +11,7 @@ describe('service worker template', () => {
   });
 
   it('ignores Vary when matching, or cached assets never match again', () => {
-    // Vite serves assets with `Vary: Origin`, and the built HTML requests the
-    // script with `crossorigin`. The precached response therefore differs from
-    // the real request by an `Origin` header, and honouring `Vary` makes a
-    // present file look absent - the game fails offline with every asset cached.
+    // Vite serves assets with `Vary: Origin`, and the built HTML requests the script with `crossorigin`. The precached response therefore differs from the real request by an `Origin` header, and honouring `Vary` makes a present file look absent - the game fails offline with every asset cached.
     const matches = template.match(/caches\.match\([^)]*\)/g) ?? [];
     expect(matches.length).toBeGreaterThanOrEqual(2);
     const withoutIgnoreVary = matches.filter((call) => !call.includes('ignoreVary: true'));

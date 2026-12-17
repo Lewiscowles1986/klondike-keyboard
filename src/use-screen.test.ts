@@ -5,10 +5,7 @@ import { hashForScreen, SCREENS, screenFromHash, useScreen } from './use-screen'
 // React only batches state updates outside `act` when it knows it is in a test.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/**
- * Renders `useScreen` the way a component would, so the hook's effect and
- * re-renders run for real rather than being asserted about in isolation.
- */
+/** Renders `useScreen` in a component, so its effect and re-renders run for real. */
 function renderScreenHook(): {
   current: () => ReturnType<typeof useScreen>;
   unmount: () => void;
@@ -33,10 +30,7 @@ function renderScreenHook(): {
   };
 }
 
-/**
- * Sets the URL without pushing an entry, then flushes jsdom's `hashchange`,
- * which it queues as a task rather than firing synchronously.
- */
+/** Sets the URL, then flushes jsdom's `hashchange`, which it queues as a task. */
 async function goToHash(hash: string): Promise<void> {
   await act(async () => {
     window.location.hash = hash;
@@ -44,13 +38,7 @@ async function goToHash(hash: string): Promise<void> {
   });
 }
 
-/**
- * The screen router.
- *
- * It is three strings and the location hash, so the interesting cases are the
- * ones a hand-typed or stale URL produces: a typo has to land somewhere usable,
- * and the board has to be addressable both with and without a hash.
- */
+/** The screen router: a typo must land somewhere usable, and the board must work with and without a hash. */
 describe('screenFromHash', () => {
   it('reads the board from an empty hash, which is the canonical URL', () => {
     expect(screenFromHash('')).toBe('play');
@@ -115,8 +103,7 @@ describe('useScreen', () => {
     const { current, unmount } = renderScreenHook();
     expect(current()[0]).toBe('play');
 
-    // `goToHash` is assigned directly, but a back gesture is indistinguishable
-    // from any other external hash change: the hook must re-read the URL.
+    // `goToHash` is assigned directly, but a back gesture is indistinguishable from any other external hash change: the hook must re-read the URL.
     await goToHash('#/controllers');
     expect(current()[0]).toBe('controllers');
 
@@ -156,8 +143,7 @@ describe('useScreen', () => {
     const { current, unmount } = renderScreenHook();
     const depthBefore = window.history.length;
 
-    // Navigating to the screen already shown must still reset state, and must
-    // not pile up duplicate history entries for a no-op.
+    // Navigating to the screen already shown must still reset state, and must not pile up duplicate history entries for a no-op.
     act(() => current()[1]('settings'));
 
     expect(current()[0]).toBe('settings');
@@ -172,9 +158,7 @@ describe('useScreen', () => {
     const { current, unmount } = renderScreenHook();
     expect(current()[0]).toBe('play');
 
-    // jsdom queues hashchange as a macrotask, so the URL can lead the state. In
-    // that window the hash already matches and no event will be delivered, so
-    // the caller's own state update is the only thing that moves the UI.
+    // jsdom queues hashchange as a macrotask, so the URL can lead the state. In that window the hash already matches and no event will be delivered, so the caller's own state update is the only thing that moves the UI.
     act(() => {
       window.location.hash = '#/controllers';
     });
@@ -207,8 +191,7 @@ describe('useScreen', () => {
 
       unmount();
 
-      // The same reference has to be removed: a fresh closure would leave the
-      // original listener live, and it would keep calling setState forever.
+      // The same reference has to be removed: a fresh closure would leave the original listener live, and it would keep calling setState forever.
       expect(removed).toEqual(added);
     } finally {
       addListener.mockRestore();

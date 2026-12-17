@@ -6,13 +6,7 @@ import type { GamepadInputState } from '@/lib/input/gamepad/use-gamepad-input';
 import type { SolitaireGame } from '@/lib/game/use-solitaire-game';
 import type { Screen } from '@/src/use-screen';
 
-/**
- * The play screen: the table, and the few things you need while playing.
- *
- * Deliberately almost nothing else. The controls reference used to sit under
- * the board, which meant a phone showed a table squeezed above a wall of text;
- * it now lives on the settings screen, and the space here is the board's.
- */
+/** The table and as little else as possible; the controls reference lives on the settings screen. */
 export function PlayScreen({
   game,
   gamepad,
@@ -36,11 +30,7 @@ export function PlayScreen({
 
       <Board game={game} focus={gamepad.focus} boardRef={boardRef} className="flex-1" />
 
-      {/*
-        A single status line under the table. It replaces a static block of
-        keyboard help: while playing, the useful information is where the pad's
-        cursor is and what just happened, not the full key list.
-      */}
+      {/* While playing, the useful line is the cursor and the last action, not the key list. */}
       <p
         className="min-h-[1.25rem] px-1 text-center text-xs text-muted-foreground"
         role="status"

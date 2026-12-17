@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "bundler",
+    "ignoreDeprecations": "6.0",
+    "noEmit": false,
+    "isolatedModules": false,
+    "jsx": "react-jsx"
+  },
+  "include": ["./**/*.ts", "../lib/**/*.ts"]
+}
