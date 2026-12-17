@@ -20,7 +20,6 @@ export type GenesisControl =
 export const GENESIS: PadDefinition<GenesisControl> = {
   id: 'genesis-usb',
   title: 'Genesis (Mega Drive)',
-  // The shipped layout binds Mode on button 9, which the six-button pad does not have. Rather than draw a key that is not there, the binding is declared as inert on this hardware.
   undrawn: [],
   inputs: {
     'axis:1:-': 'dpad-up',
