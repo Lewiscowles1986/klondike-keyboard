@@ -62,7 +62,7 @@ export function ArcadeView(props: PadViewProps) {
 
       <PadDpad
         x={70}
-        y={70}
+        y={74}
         gap={19}
         size={7}
         controls={{ up: 'stick-up', down: 'stick-down', left: 'stick-left', right: 'stick-right' }}
