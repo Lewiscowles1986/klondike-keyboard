@@ -67,6 +67,7 @@ jobs:
         with:
             # the command to run
             test-script: npm test
+            output: comment, report-markdown
             # Edit the pull request comment, and also write a report file.
             prnumber: ${{ steps.findPr.outputs.number }}
 
