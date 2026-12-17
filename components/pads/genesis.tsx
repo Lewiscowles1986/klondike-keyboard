@@ -38,7 +38,7 @@ export const GENESIS: PadDefinition<GenesisControl> = {
   notes: [
     'Six face buttons: X Y Z on the top row and A B C below, as printed on the pad.',
     'The d-pad arrives as two axes: left/right steps the cursor, up/down jumps sections.',
-    'B draws, A deselects and Start deals a new game. X, Y, Z and C are free to bind.',
+    'A acts, B draws, C deselects and Start deals a new game. X, Y and Z are free to bind.',
     'This adapter reports the same device id as its SNES sibling, so pick the controller above.',
   ],
 };

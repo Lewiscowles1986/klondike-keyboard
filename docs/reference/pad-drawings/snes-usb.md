@@ -2,7 +2,7 @@
 
 # Pi-Hut SNES controller
 
-Drawing id `snes-usb`. The d-pad arrives as two axes on this adapter: left/right steps the cursor, up/down jumps sections. The face buttons report X as 0, A as 1, B as 2 and Y as 3. As the shipped layout stands: B acts, A deselects, Y draws and Select deals a new game. That is the reverse of the SNES convention, where A is the action button - so if A is what you reach for, swap the button:1 and button:2 entries in the mapping below. The cursor is one ring, so stepping alone reaches the waste and the foundations.
+Drawing id `snes-usb`. The d-pad arrives as two axes on this adapter: left/right steps the cursor, up/down jumps sections. The face buttons report X as 0, A as 1, B as 2 and Y as 3. As the shipped layout stands: A deselects, B acts, Y draws and Start deals a new game. That is the reverse of the SNES convention, where A is the action button - so if A is what you reach for, swap the button:1 and button:2 entries in the mapping below. The cursor is one ring, so stepping alone reaches the waste and the foundations.
 
 | Reported input | Control on the drawing |
 | --- | --- |

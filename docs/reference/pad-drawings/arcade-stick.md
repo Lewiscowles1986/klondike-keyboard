@@ -2,7 +2,7 @@
 
 # Arcade stick
 
-Drawing id `arcade-stick`. The stick reports on axes 0 and 1: left/right steps the cursor, up/down jumps sections. Ten buttons: two rows of four, plus Coin and Start. Button 1 acts, 2 draws, 3 deselects and Start deals a new game; the rest are free to bind. This pad reports its own USB ids, so it is recognised exactly and needs no picker.
+Drawing id `arcade-stick`. The stick reports on axes 0 and 1: left/right steps the cursor, up/down jumps sections. Ten buttons: two rows of four, plus Coin and Start. Button 1 acts, Button 2 draws, Button 3 deselects and Start deals a new game; the rest are free to bind. This pad reports its own USB ids, so it is recognised exactly and needs no picker.
 
 | Reported input | Control on the drawing |
 | --- | --- |
