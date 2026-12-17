@@ -259,6 +259,9 @@ function commandsDoc(): string {
     '',
     'The end-to-end suite builds and serves `dist/` by default, so it tests the artifact that deploys. Set `E2E_DEV=1` to run it against the dev server instead.',
     '',
+    '> [!WARNING]',
+    '> `docs:screenshots` can change the images without any meaningful change to the interface. A later run usually restores them, so commit only the images that match a change you made.',
+    '',
   ].join('\n');
 }
 
