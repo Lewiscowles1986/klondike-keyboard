@@ -65,7 +65,9 @@ function renderFrame(
 ) {
   const { definition: padDefinition, children, ...rest } = props;
   return render(
-    createElement(PadFrame, { ...baseViewProps, ...rest, definition: padDefinition }, children ?? null)
+    <PadFrame {...baseViewProps} {...rest} definition={padDefinition}>
+      {children}
+    </PadFrame>
   );
 }
 
