@@ -68,7 +68,7 @@ async function installPad(page: Page, padId = 'Test Pad (STANDARD GAMEPAD)') {
       get connected() {
         return connected;
       },
-      buttons: Array.from({ length: 16 }, (_, index) => ({
+      buttons: Array.from({ length: 18 }, (_, index) => ({
         get pressed() {
           return pressed.has(index);
         },

@@ -37,7 +37,7 @@ import {
   type GamepadFocus,
 } from './use-gamepad-input';
 
-const BUTTON_COUNT = 16;
+const BUTTON_COUNT = 18;
 
 function pad(
   overrides: Partial<GamepadSnapshot> & { pressed?: number[]; axes?: number[] } = {}

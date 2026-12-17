@@ -8,7 +8,7 @@ import { PadBody, PadButton, PadDpad, PadFrame, type PadViewProps } from './pad-
  *
  * A pad with no drawing of its own shows this, and it is also a tab in the
  * picker: it shows the truth available for an unfamiliar pad instead of a
- * guess - a grid of the sixteen button indices a standard mapping reports, plus
+ * guess - a grid of the eighteen button indices a standard mapping reports, plus
  * both sticks. Anything the pad sends beyond that still appears in the frame's
  * "also reported" list, so a press is never lost.
  */
@@ -24,7 +24,7 @@ export type GenericControl =
   | 'right-stick-right';
 
 const buttons: PadDefinition<GenericControl>['inputs'] = Object.fromEntries(
-  Array.from({ length: 16 }, (_, index) => [`button:${index}`, `button-${index}` as GenericControl])
+  Array.from({ length: 18 }, (_, index) => [`button:${index}`, `button-${index}` as GenericControl])
 );
 
 export const GENERIC: PadDefinition<GenericControl> = {
@@ -55,16 +55,16 @@ export function GenericView(props: PadViewProps) {
     <PadFrame {...props} definition={GENERIC}>
       <PadBody rect={{ x: 20, y: 16, w: 200, h: 108, rx: 22 }} />
 
-      {Array.from({ length: 16 }, (_, index) => {
-        const column = index % 8;
-        const row = Math.floor(index / 8);
+      {Array.from({ length: 18 }, (_, index) => {
+        const column = index % 9;
+        const row = Math.floor(index / 9);
         return (
           <PadButton
             key={index}
             id={`button-${index}`}
-            label={String(index)}
-            x={40 + column * 23}
-            y={40 + row * 26}
+            label={String(index+1)}
+            x={45 + column * 19}
+            y={40 + row * 20}
             r={8}
           />
         );
