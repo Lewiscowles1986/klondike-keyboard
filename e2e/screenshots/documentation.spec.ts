@@ -25,27 +25,32 @@ async function openPhone(page: Page, seed: number) {
   await expect(page.getByTestId('board')).toBeVisible();
 }
 
+/** Every capture settles transitions first, or a colour change can land mid-animation. */
+async function capture(page: Page, file: string, fullPage = false) {
+  await page.screenshot({ path: `${SHOTS}/${file}`, fullPage, animations: 'disabled' });
+}
+
 test('the board', async ({ page }) => {
   await openSeeded(page, 18);
-  await page.screenshot({ path: `${SHOTS}/board.png`, fullPage: false });
+  await capture(page, 'board.png');
 });
 
 test('the board with a card selected', async ({ page }) => {
   await openSeeded(page, 18);
   await page.getByTestId('board').focus();
   await page.keyboard.press('1');
-  await page.screenshot({ path: `${SHOTS}/selection.png` });
+  await capture(page, 'selection.png');
 });
 
 test('the board on a phone', async ({ page }) => {
   await openPhone(page, 18);
-  await page.screenshot({ path: `${SHOTS}/phone.png` });
+  await capture(page, 'phone.png');
 });
 
 test('the controllers screen', async ({ page }) => {
   await openScreen(page, 18, 'controllers');
   await expect(page.getByTestId('gamepad-controls')).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/controllers.png`, fullPage: true });
+  await capture(page, 'controllers.png', true);
 });
 
 test('the controllers screen with an Xbox pad', async ({ page }) => {
@@ -63,11 +68,11 @@ test('the controllers screen with an Xbox pad', async ({ page }) => {
 
   await openScreen(page, 18, 'controllers');
   await expect(page.getByTestId('pad-overlay')).toHaveAttribute('data-diagram', 'xbox-wireless');
-  await page.screenshot({ path: `${SHOTS}/controllers-xbox.png`, fullPage: true });
+  await capture(page, 'controllers-xbox.png', true);
 });
 
 test('the settings screen', async ({ page }) => {
   await openScreen(page, 18, 'settings');
   await expect(page.getByTestId('deal-seed')).toHaveText(/resumeSeed=18\b/);
-  await page.screenshot({ path: `${SHOTS}/settings.png`, fullPage: true });
+  await capture(page, 'settings.png', true);
 });
