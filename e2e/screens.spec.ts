@@ -228,6 +228,33 @@ test.describe('controller screen', () => {
     );
   });
 
+  test('offers the generic grid last, so a pad with no drawing can still be read', async ({
+    page,
+  }) => {
+    // The grid is what a pad without a drawing gets, and it is the only view
+    // that names raw button indices. It used to be reachable only by having no
+    // profile at all, so choosing a named drawing left no way back to it.
+    await installXboxPad(page);
+    await page.goto('/#/controllers');
+    await page.getByTestId('pad-diagram-xbox-wireless').click();
+    await expect(page.getByTestId('pad-overlay')).toHaveAttribute('data-diagram', 'xbox-wireless');
+
+    const tabs = page.locator('[data-testid^="pad-diagram-"]');
+    await expect(tabs.last()).toHaveAttribute('data-testid', 'pad-diagram-generic');
+    await expect(tabs.last()).toHaveText('Generic');
+
+    await page.getByTestId('pad-diagram-generic').click();
+    await expect(page.getByTestId('pad-overlay')).toHaveAttribute('data-diagram', 'generic');
+    await expect(page.locator('[data-control="button-0"]')).toHaveAttribute(
+      'data-input',
+      'button:0'
+    );
+
+    // Still a real drawing, so clicking back to the pad works both ways.
+    await page.getByTestId('pad-diagram-xbox-wireless').click();
+    await expect(page.getByTestId('pad-overlay')).toHaveAttribute('data-diagram', 'xbox-wireless');
+  });
+
   test('a pressed control is reported while it is held', async ({ page }) => {
     await page.addInitScript(() => {
       const pressed = new Set<number>();

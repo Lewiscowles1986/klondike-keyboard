@@ -6,10 +6,11 @@ import { PadBody, PadButton, PadDpad, PadFrame, type PadViewProps } from './pad-
 /**
  * The fallback, for a pad none of the four presets describes.
  *
- * No drawing ships for an unknown pad, so this shows the truth available
- * instead of a guess: a grid of the sixteen button indices a standard mapping
- * reports, plus both sticks. Anything the pad sends beyond that still appears
- * in the frame's "also reported" list, so a press is never lost.
+ * A pad with no drawing of its own shows this, and it is also a tab in the
+ * picker: it shows the truth available for an unfamiliar pad instead of a
+ * guess - a grid of the sixteen button indices a standard mapping reports, plus
+ * both sticks. Anything the pad sends beyond that still appears in the frame's
+ * "also reported" list, so a press is never lost.
  */
 export type GenericControl =
   | `button-${number}`
@@ -29,6 +30,9 @@ const buttons: PadDefinition<GenericControl>['inputs'] = Object.fromEntries(
 export const GENERIC: PadDefinition<GenericControl> = {
   id: 'generic',
   title: 'This controller',
+  // The picker's name for it. The title is a sentence about the pad; a tab has
+  // to say what the drawing *is*, and a grid of raw indices is the generic one.
+  shortTitle: 'Generic',
   inputs: {
     ...buttons,
     'axis:1:-': 'left-stick-up',
@@ -41,8 +45,8 @@ export const GENERIC: PadDefinition<GenericControl> = {
     'axis:2:+': 'right-stick-right',
   },
   notes: [
-    'No drawing is shipped for this pad, so the grid shows the button indices a standard mapping reports, and both sticks.',
-    'Anything you press appears below, whether or not it is on the drawing.',
+    'The grid shows the raw button indices a standard mapping reports, plus both sticks, so nothing a pad sends is invisible.',
+    'Switch here when a named drawing does not light up the way you expect; anything you press still appears below.',
   ],
 };
 

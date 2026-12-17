@@ -32,10 +32,15 @@ describe('pad definitions', () => {
     expect(diagramFor('some-other-pad').definition.id).toBe('generic');
   });
 
-  it('never offers the fallback in the picker', () => {
-    // The generic grid is a fallback, not something to choose from.
-    expect(OFFERED_DIAGRAMS.map((entry) => entry.definition.id)).not.toContain('generic');
-    expect(OFFERED_DIAGRAMS.length).toBe(PAD_DIAGRAMS.length - 1);
+  it('offers every drawing, ending with the generic grid', () => {
+    // The grid is a fallback, but it is also the only drawing that shows the
+    // raw button indices a pad reports. It has to be choosable, or picking a
+    // named drawing for an unfamiliar pad leaves no way back to the neutral
+    // view - which is the view that says what the pad actually sends.
+    expect(OFFERED_DIAGRAMS.map((entry) => entry.definition.id)).toEqual(
+      PAD_DIAGRAMS.map((entry) => entry.definition.id)
+    );
+    expect(OFFERED_DIAGRAMS[OFFERED_DIAGRAMS.length - 1].definition.id).toBe('generic');
   });
 
   it('names a real input for every drawn control', () => {

@@ -37,6 +37,11 @@ export type PadDefinition<Control extends PadControlId = PadControlId> = {
   /** Matches a `GamepadProfile` id, or `generic`. */
   id: string;
   title: string;
+  /**
+   * Shorter name for the picker strip, when the title is too long for a tab.
+   * The full title is still what the drawing announces.
+   */
+  shortTitle?: string;
   /** Raw input -> the control on the drawing it lights. */
   inputs: PadInputMap<Control>;
   /** Anything the drawing cannot say by itself. */

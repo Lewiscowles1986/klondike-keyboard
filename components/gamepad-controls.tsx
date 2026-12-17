@@ -14,6 +14,7 @@ import {
   type GamepadInputKey,
 } from '@/lib/input/gamepad/bindings';
 import { diagramFor, OFFERED_DIAGRAMS } from '@/components/pads';
+import type { PadDefinition } from '@/lib/input/gamepad/layouts';
 import {
   clearLearned,
   learnControl,
@@ -44,6 +45,16 @@ function bindingLabel(action: GamepadAction): string {
   }
   if (action.kind === 'activate') return 'activate';
   return `${action.kind} ${action.delta > 0 ? '→' : '←'}`;
+}
+
+/**
+ * What a drawing is called in the picker strip.
+ *
+ * A definition may name itself for the strip; otherwise the full name loses its
+ * trailing "controller", which the tab is not wide enough for.
+ */
+function pickerName(definition: PadDefinition): string {
+  return definition.shortTitle ?? definition.title.replace(/\s*controller$/i, '');
 }
 
 /**
@@ -197,15 +208,10 @@ export function GamepadControls({ gamepad }: { gamepad: GamepadInputState }) {
                 data-testid={`pad-diagram-${option.definition.id}`}
                 onClick={() => setDiagramChoice(option.definition.id)}
               >
-                {option.definition.title
-                  .replace(' controller', '')
-                  .replace('Classic arcade', 'Arcade')}
+                {pickerName(option.definition)}
               </Button>
             );
           })}
-          {diagram.definition.id === 'generic' && (
-            <span className="text-xs text-muted-foreground">Generic layout</span>
-          )}
         </div>
 
         {learningControl && (

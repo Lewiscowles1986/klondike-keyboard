@@ -99,6 +99,12 @@ arcade stick; any other pad falls back to a grid of button indices. The drawing 
 desktop, and each control exposes its binding through an `aria-label` so the pad can be
 understood without seeing the colours.
 
+The grid is **Generic** in the picker, and it is offered like any other drawing rather than
+being shown only when nothing else fits. It is the one view that names the raw button
+indices a pad reports, so it is what you switch to when a preset's guess looks wrong - and
+it has to be a tab you can click, or picking a preset for an unfamiliar pad would leave no
+way back to the indices.
+
 Nothing on this screen can move a card: the pad is polled in **observe** mode, which
 reports presses, held inputs and bindings without acting on any of them. That is the
 reason it is a separate screen rather than a panel under the table - a pad whose Draw
