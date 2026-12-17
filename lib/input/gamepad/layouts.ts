@@ -6,29 +6,12 @@ import {
   type GamepadInputKey,
 } from './bindings';
 
-/**
- * What the controller screen knows about a pad, and the pure helpers the
- * screen uses to describe it.
- *
- * The artwork is deliberately *not* here. Each pad has its own JSX view in
- * `components/pads`, because a drawing is layout, not data: an arcade stick and
- * a SNES pad do not share a shape, and generating both from one array of
- * coordinates is how controls end up in the wrong place. What lives here is the
- * part that is data - the name of the pad, the notes printed under it, and the
- * map from raw inputs to the drawn controls.
- */
+/** What a pad is, minus its artwork, which lives in `components/pads` (D23). */
 
 /** The name a pad's view gives one of its drawn controls, e.g. `a` or `dpad-up`. */
 export type PadControlId = string;
 
-/**
- * Which drawn control each raw input lights.
- *
- * This is the whole contract between `bindings.ts` and a pad's view: the keys
- * are the bindings (`button:0`, `axis:1:-`), the values are control names. A
- * view renders each control once, and the shared frame looks the input up here,
- * so changing which button does what never means editing artwork.
- */
+/** The contract between bindings and a drawing: raw input in, control name out (D23). */
 export type PadInputMap<Control extends PadControlId = PadControlId> = Readonly<
   Partial<Record<GamepadInputKey, Control>>
 >;
@@ -37,42 +20,19 @@ export type PadDefinition<Control extends PadControlId = PadControlId> = {
   /** Matches a `GamepadProfile` id, or `generic`. */
   id: string;
   title: string;
-  /**
-   * Shorter name for the picker strip, when the title is too long for a tab.
-   * The full title is still what the drawing announces.
-   */
+  /** Shorter name for the picker strip; the full title is still announced. */
   shortTitle?: string;
   /** Raw input -> the control on the drawing it lights. */
   inputs: PadInputMap<Control>;
   /** Anything the drawing cannot say by itself. */
   notes: readonly string[];
-  /**
-   * Bound inputs this drawing deliberately does not show, with the reason.
-   *
-   * The one case so far is a binding for a button the physical pad does not
-   * have. Drawing it anyway would send the player looking for a key that is not
-   * there, so it is declared instead - and a test fails if a bound input is
-   * neither drawn nor declared.
-   */
+  /** Bound inputs the pad has no control for, declared so a test can tell a gap from an oversight. */
   undrawn?: readonly { input: GamepadInputKey; reason: string }[];
-  /**
-   * Inputs the drawing shows that the shipped layout deliberately leaves free.
-   *
-   * The Xbox sticks and d-pad are real controls the browser reports, but the
-   * shipped layout steps with the shoulder buttons instead of binding them.
-   * They are still drawn, because the player may want to bind them - declaring
-   * it keeps "not bound on purpose" distinct from "drawn but not a real input".
-   */
+  /** Drawn controls the shipped layout leaves free, so "unbound on purpose" is distinct from "not a real input". */
   unboundByDefault?: readonly { input: GamepadInputKey; reason: string }[];
 };
 
-/**
- * Inverts an input map: each control with every input that can light it.
- *
- * A control is drawn once but may answer to several inputs - a d-pad reported
- * as a button on one machine and as an axis on another is still one arrow on
- * the drawing - so the view asks what lights this control, not the reverse.
- */
+/** Inverts an input map, since a control is drawn once but may answer to several inputs. */
 export function inputsByControl<Control extends PadControlId>(
   inputs: PadInputMap<Control>
 ): Readonly<Record<Control, readonly GamepadInputKey[]>> {
@@ -90,12 +50,7 @@ export function actionLabel(action: GamepadAction): string {
   return definition?.label ?? 'Bound';
 }
 
-/**
- * What one control currently does, in words.
- *
- * The overlay exists so a player can see this for every button at once, rather
- * than finding the row for `button:6` in a table.
- */
+/** What one control currently does, in words. */
 export function controlAction(
   bindings: GamepadBindings,
   input: GamepadInputKey
@@ -105,13 +60,7 @@ export function controlAction(
   return { label: actionLabel(action), bound: true };
 }
 
-/**
- * How many drawn controls are bound, so the overlay can say how much of the
- * controller is in use without the player decoding every light.
- *
- * Counted by control rather than by input: two inputs can light one control,
- * and that control is one lit thing however many bindings point at it.
- */
+/** How many drawn controls are bound, counted by control so two inputs on one control count once. */
 export function boundControlCount(inputs: PadInputMap, bindings: GamepadBindings): number {
   const controls = new Set<PadControlId>();
   for (const [input, control] of Object.entries(inputs) as [GamepadInputKey, PadControlId | undefined][]) {
@@ -125,13 +74,7 @@ export function drawnInputs(inputs: PadInputMap): Set<GamepadInputKey> {
   return new Set(Object.keys(inputs));
 }
 
-/**
- * Inputs the pad has reported that the drawing does not show.
- *
- * This is what keeps a wrong guess harmless: an adapter that numbers its
- * buttons unexpectedly will still have every working button listed, so the
- * player can bind it even though the artwork has no place to put it.
- */
+/** Reported inputs the drawing does not show, so a wrong guess still leaves every button bindable. */
 export function undocumentedInputs(
   inputs: PadInputMap,
   seen: readonly GamepadInputKey[]

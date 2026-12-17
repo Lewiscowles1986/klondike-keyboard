@@ -56,3 +56,21 @@ Aim for the principles of ISO 24495-1: the reader finds what they need, understa
 - Absolute ISO 8601 dates — `2026-09-22`, never "last week".
 - Every claim is checkable, or is marked as unverified.
 
+### Where things go
+
+| What you are writing | Where it goes |
+|---|---|
+| A comment | One line, in the code |
+| A decision's reasoning | [docs/explanation/decisions.md](docs/explanation/decisions.md), one number per decision |
+| How this module works | A `README.md` beside the module |
+| A task the reader performs | `docs/how-to/` |
+| An interface, table or list | `docs/reference/`, generated where possible |
+| Why the system is shaped this way | `docs/explanation/` |
+| Teaching from nothing | `docs/tutorials/` |
+
+The reference pages marked *generated* are written by `npm run docs:generate` from the source they describe, and a test fails if they are stale. Never edit them by hand.
+
+### These rules are checked
+
+`scripts/documentation.test.ts` fails a multi-line comment and a document over 2,000 words. The screenshots in `docs/assets/screenshots` come from `npm run docs:screenshots`.
+

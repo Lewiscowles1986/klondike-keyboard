@@ -1,4 +1,4 @@
-# Builds the static Vite site and deploys it to GitHub Pages.
+# Builds the static site and deploys it to GitHub Pages on every push to main.
 name: Deploy static site to Pages
 
 on:

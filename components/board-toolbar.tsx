@@ -7,15 +7,7 @@ import type { SolitaireGame } from '@/lib/game/use-solitaire-game';
 import type { Screen } from '@/src/use-screen';
 import { cn } from '@/lib/utils';
 
-/**
- * The strip above the table: deal controls, how many cards are left, and the
- * way to the other screens on a phone.
- *
- * On a phone there is no room for a row of buttons and a status line, so the
- * deal controls collapse to two large actions - Draw and New - and the
- * mode buttons become a single toggle whose label says what you would switch
- * to, not what you are on.
- */
+/** The strip above the table: deal controls, cards left, and the phone's route to the other screens. */
 export function BoardToolbar({
   game,
   gamepad,
@@ -29,7 +21,7 @@ export function BoardToolbar({
 
   return (
     <div className="flex flex-col gap-2">
-      {/* The wordmark only has room on a phone, where the top nav is hidden. */}
+      {/* Only on a phone, where the top nav is hidden. */}
       <div className="flex items-center justify-between gap-2 pt-2 sm:pt-0">
         <div className="sm:hidden">
           <Wordmark compact />
@@ -72,11 +64,7 @@ export function BoardToolbar({
           Use {onThreeCard ? '1' : '3'}-card
         </Button>
 
-        {/*
-          The phone-sized shortcut to the other screens, so the pad can be
-          remapped without hunting through a menu. The bottom bar is the
-          primary navigation; this is the one that is useful mid-game.
-        */}
+        {/* The shortcut that is useful mid-game; the bottom bar is the primary navigation. */}
         <Button
           variant="ghost"
           className={cn(

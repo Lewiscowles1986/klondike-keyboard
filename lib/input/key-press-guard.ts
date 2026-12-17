@@ -7,17 +7,7 @@ export type KeyPressGuard = {
   reset: () => void;
 };
 
-/**
- * Suppresses key spam without punishing deliberate fast play.
- *
- * A held key fires `keydown` continuously with `repeat: true`; those are
- * dropped. So is a duplicate `keydown` for a key we believe is still held,
- * which is what happens when the browser never delivers the matching `keyup`
- * because the tab lost focus mid-press. `reset` is called on blur/visibility
- * change precisely so that a key held when the tab lost focus does not stay
- * "stuck down" and swallow every later press. No time-based throttle is used:
- * it would silently drop honest consecutive presses.
- */
+/** One press is one action (D8); there is no time-based throttle. */
 export function createKeyPressGuard(): KeyPressGuard {
   const held = new Set<string>();
 

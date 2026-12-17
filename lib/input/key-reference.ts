@@ -1,10 +1,4 @@
-/**
- * The keyboard reference shown on the settings screen.
- *
- * Kept as data rather than markup so the list is the same wherever it is
- * rendered - the settings screen today, and any future help overlay - and so a
- * test can assert that every bound key is documented.
- */
+/** The rows the settings screen renders, kept as data so a test can check every bound key is documented. */
 export type KeyReferenceRow = {
   keys: string;
   description: string;

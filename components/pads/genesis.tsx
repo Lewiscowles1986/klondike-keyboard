@@ -3,14 +3,7 @@
 import type { PadDefinition } from '@/lib/input/gamepad/layouts';
 import { PadBody, PadButton, PadDpad, PadFrame, type PadViewProps } from './pad-frame';
 
-/**
- * Genesis / Mega Drive six-button pad on the same adapter.
- *
- * The d-pad is axes 0 and 1, left/right and up/down respectively. Six face
- * buttons: X Y Z on the top row and A B C below, as printed. The shipped layout
- * acts on A (button 2), draws on B (button 1), deselects on C (button 5) and
- * deals on Start (button 9), leaving X, Y and Z free to bind.
- */
+/** The Genesis / Mega Drive six-button pad drawing; its d-pad is axes 0 and 1 (D23). */
 export type GenesisControl =
   | 'dpad-up'
   | 'dpad-down'
@@ -27,9 +20,7 @@ export type GenesisControl =
 export const GENESIS: PadDefinition<GenesisControl> = {
   id: 'genesis-usb',
   title: 'Genesis (Mega Drive)',
-  // The shipped layout binds Mode on button 9, which the six-button pad does
-  // not have. Rather than draw a key that is not there, the binding is declared
-  // as inert on this hardware.
+  // The shipped layout binds Mode on button 9, which the six-button pad does not have. Rather than draw a key that is not there, the binding is declared as inert on this hardware.
   undrawn: [],
   inputs: {
     'axis:1:-': 'dpad-up',
@@ -65,7 +56,7 @@ export function GenesisView(props: PadViewProps) {
         controls={{ up: 'dpad-up', down: 'dpad-down', left: 'dpad-left', right: 'dpad-right' }}
       />
 
-      {/* The 3x2 face cluster, as printed on the pad. */}
+      {/* The 3x2 face cluster. */}
       <PadButton id="x" label="X" x={140} y={62} />
       <PadButton id="y" label="Y" x={162} y={62} />
       <PadButton id="z" label="Z" x={184} y={62} />

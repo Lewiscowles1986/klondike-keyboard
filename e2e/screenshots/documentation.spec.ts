@@ -1,0 +1,67 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/** Writes `docs/assets/screenshots` via `npm run docs:screenshots`; the deal is seeded, so prose and image agree. */
+
+const SHOTS = 'docs/assets/screenshots';
+
+async function openSeeded(page: Page, seed: number) {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/?resumeSeed=${seed}`);
+  await expect(page.getByTestId('board')).toBeVisible();
+}
+
+async function openPhone(page: Page, seed: number) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/?resumeSeed=${seed}`);
+  await expect(page.getByTestId('board')).toBeVisible();
+}
+
+test('the board', async ({ page }) => {
+  await openSeeded(page, 18);
+  await page.screenshot({ path: `${SHOTS}/board.png`, fullPage: false });
+});
+
+test('the board with a card selected', async ({ page }) => {
+  await openSeeded(page, 18);
+  await page.getByTestId('board').focus();
+  await page.keyboard.press('1');
+  await page.screenshot({ path: `${SHOTS}/selection.png` });
+});
+
+test('the board on a phone', async ({ page }) => {
+  await openPhone(page, 18);
+  await page.screenshot({ path: `${SHOTS}/phone.png` });
+});
+
+test('the controllers screen', async ({ page }) => {
+  await openSeeded(page, 18);
+  await page.goto('/#/controllers');
+  await expect(page.getByTestId('gamepad-controls')).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/controllers.png`, fullPage: true });
+});
+
+test('the controllers screen with an Xbox pad', async ({ page }) => {
+  await page.addInitScript(() => {
+    const pad = {
+      index: 0,
+      id: 'Xbox Wireless Controller (STANDARD GAMEPAD)',
+      mapping: 'standard',
+      connected: true,
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+      axes: [0, 0, 0, 0],
+    };
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+  });
+
+  await openSeeded(page, 18);
+  await page.goto('/#/controllers');
+  await expect(page.getByTestId('pad-overlay')).toHaveAttribute('data-diagram', 'xbox-wireless');
+  await page.screenshot({ path: `${SHOTS}/controllers-xbox.png`, fullPage: true });
+});
+
+test('the settings screen', async ({ page }) => {
+  await openSeeded(page, 18);
+  await page.goto('/#/settings');
+  await expect(page.getByTestId('deal-seed')).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/settings.png`, fullPage: true });
+});

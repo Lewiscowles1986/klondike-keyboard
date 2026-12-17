@@ -3,17 +3,7 @@
 import type { PadDefinition } from '@/lib/input/gamepad/layouts';
 import { PadBody, PadButton, PadDpad, PadFrame, type PadViewProps } from './pad-frame';
 
-/**
- * Pi-Hut SNES controller.
- *
- * The d-pad is **axes**, not buttons, on this adapter, and its left/right is
- * what `SNES_USB_BINDINGS` steps the cursor with. Drawing four buttons here
- * meant the arrows could never light, because the pad never sends those button
- * indices.
- *
- * Its face buttons are the SNES diamond on buttons 1, 2, 3 and 0, and Select
- * (button 9) is the shipped New Game. There is no Start binding.
- */
+/** The Pi-Hut SNES pad drawing; its d-pad arrives as axes, not buttons (D23). */
 export type SnesControl =
   | 'dpad-up'
   | 'dpad-down'
@@ -37,12 +27,7 @@ export const SNES: PadDefinition<SnesControl> = {
     'axis:1:+': 'dpad-down',
     'axis:0:-': 'dpad-left',
     'axis:0:+': 'dpad-right',
-    /*
-     * The labels follow what the pad actually reports, checked by pressing each
-     * button: this adapter sends button 0 for X, 1 for A, 2 for B and 3 for Y.
-     * An earlier drawing had 0/3/2/1, which made every light land on the
-     * neighbouring button - the exact "B shows as A" report.
-     */
+    // Verified by pressing each button: this adapter sends 0 for X, 1 for A, 2 for B and 3 for Y.
     'button:0': 'x',
     'button:3': 'y',
     'button:1': 'a',
@@ -65,7 +50,7 @@ export function SnesView(props: PadViewProps) {
     <PadFrame {...props} definition={SNES}>
       <PadBody rect={{ x: 24, y: 32, w: 192, h: 80, rx: 34 }} />
 
-      {/* D-pad on the adapter's axes: axis 0 is left/right, axis 1 is up/down. */}
+      {/* On the adapter's axes: axis 0 is left/right, axis 1 is up/down. */}
       <PadDpad
         x={72}
         y={68}
@@ -74,8 +59,7 @@ export function SnesView(props: PadViewProps) {
         controls={{ up: 'dpad-up', down: 'dpad-down', left: 'dpad-left', right: 'dpad-right' }}
       />
 
-      {/* The four face buttons in the SNES diamond: X above, Y left, A right,
-          B below. */}
+      {/* The SNES diamond: X above, Y left, A right, B below. */}
       <PadButton id="left-trigger" label="LT" x={52} y={30} r={8} wide={1.5} />
       <PadButton id="right-trigger" label="RT" x={188} y={30} r={8} wide={1.5} />
       <PadButton id="x" label="X" x={168} y={48} />

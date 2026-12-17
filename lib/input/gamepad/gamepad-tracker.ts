@@ -6,11 +6,7 @@ import {
   type GamepadInputKey,
 } from './bindings';
 
-/**
- * A single frame of a pad's control state. Deliberately a plain object rather
- * than a `Gamepad`, so the tracker can be driven by tests (and by a replay)
- * without a browser or hardware.
- */
+/** One frame of a pad's state as a plain object, so the tracker runs without a browser. */
 export type GamepadSnapshot = {
   index: number;
   id: string;
@@ -47,13 +43,7 @@ export type GamepadPollResult = {
 };
 
 export type GamepadTrackerOptions = {
-  /**
-   * Report inputs and held state without acting on any binding.
-   *
-   * The controller screen needs this: it shows what a pad is sending while the
-   * game is not on screen, so a bound button must not quietly draw a card
-   * behind a settings panel.
-   */
+  /** Report presses and held state without acting on bindings (D19). */
   observe?: boolean;
 };
 
@@ -68,14 +58,7 @@ type PadState = {
   meta: GamepadMeta;
   /** Inputs down as of the previous poll. */
   down: Set<GamepadInputKey>;
-  /**
-   * Every input this pad has reported since it appeared.
-   *
-   * Kept because a drawing can only guess where a button is: when a pad sends
-   * `button:10` and the drawing has no control for it, that press would
-   * otherwise vanish. The tester lists what has actually been seen, so an
-   * incomplete drawing costs clarity rather than hiding a working button.
-   */
+  /** Every input this pad has reported, so an incomplete drawing cannot hide a working button. */
   seen: Set<GamepadInputKey>;
   /** For repeatable inputs being held: the next time they should fire. */
   nextRepeatAt: Map<GamepadInputKey, number>;
@@ -126,17 +109,7 @@ function downInputs(snapshot: GamepadSnapshot): GamepadInputKey[] {
   return keys;
 }
 
-/**
- * Tracks which inputs are held and turns frames into discrete signals.
- *
- * A button that is held produces one signal, not one per frame: repeat is
- * limited to cursor movement, where holding a direction to travel is the
- * expected behaviour. Everything else fires on the rising edge only, which is
- * what keeps a held Draw button from emptying the deck.
- *
- * Bindings are read through `getBindings` on every poll, so a remap takes
- * effect on the next frame without rebuilding the tracker (or the loop).
- */
+/** Turns frames into signals, repeating only cursor movement and reading bindings every poll (D11). */
 export function createGamepadTracker(
   getBindings: () => GamepadBindings,
   getOptions: () => GamepadTrackerOptions = () => ({})
@@ -160,10 +133,7 @@ export function createGamepadTracker(
   return {
     poll(snapshots, now) {
       const bindings = getBindings();
-      // Read per frame, like the bindings: the screen that is showing can
-      // change without the tracker - or the loop that drives it - being
-      // rebuilt. Rebuilding would forget which pads had already been
-      // published, so a disconnect could go unnoticed until the next connect.
+      // Read per frame so changing screens never rebuilds the tracker and forgets a disconnect.
       const options = getOptions();
       const inputs: GamepadSignal[] = [];
       const actions: GamepadBoundSignal[] = [];
@@ -179,8 +149,7 @@ export function createGamepadTracker(
           pad = connect(snapshot, now);
           pads.set(snapshot.index, pad);
         } else if (pad.meta.id !== snapshot.id || pad.meta.mapping !== snapshot.mapping) {
-          // A different pad now occupies this slot; treat it as new so no
-          // button from the old one is considered held.
+          // A different pad in the same slot, so no button of the old one counts as held.
           pad = connect(snapshot, now);
           pads.set(snapshot.index, pad);
         }
@@ -204,8 +173,7 @@ export function createGamepadTracker(
           held.push(key);
           pad.seen.add(key);
 
-          // Observe mode mirrors a pad without letting it play: the screen
-          // that shows buttons must not draw a card behind the panel.
+          // Observe mode mirrors the pad without letting it play (D19).
           if (options.observe) continue;
 
           const action = bindings[key];
@@ -231,8 +199,7 @@ export function createGamepadTracker(
         }
       }
 
-      // A pad that is no longer reported has been unplugged; dropping it here
-      // means a reconnect cannot leave a button stuck in the held state.
+      // A pad no longer reported has been unplugged, so a reconnect starts clean.
       for (const index of pads.keys()) {
         if (!seen.has(index)) pads.delete(index);
       }
@@ -241,8 +208,7 @@ export function createGamepadTracker(
     },
 
     connected() {
-      // Copies, not the live meta objects: callers compare snapshots to decide
-      // whether anything changed, and the live object is mutated on each press.
+      // Copies, not the live objects: callers compare snapshots, and the live meta is mutated on each press.
       return [...pads.values()]
         .map((pad) => ({ ...pad.meta }))
         .sort((a, b) => a.index - b.index);
@@ -269,8 +235,7 @@ export function createGamepadTracker(
       for (const pad of pads.values()) {
         for (const key of pad.seen) seen.add(key);
       }
-      // Buttons before axes, then by index, so the list does not reshuffle as
-      // the player presses things.
+      // Buttons before axes, so the list does not reshuffle as the player presses things.
       return [...seen].sort(compareInputs);
     },
   };

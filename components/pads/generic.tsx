@@ -3,15 +3,7 @@
 import type { PadDefinition } from '@/lib/input/gamepad/layouts';
 import { PadBody, PadButton, PadDpad, PadFrame, type PadViewProps } from './pad-frame';
 
-/**
- * The fallback, for a pad none of the four presets describes.
- *
- * A pad with no drawing of its own shows this, and it is also a tab in the
- * picker: it shows the truth available for an unfamiliar pad instead of a
- * guess - a grid of the eighteen button indices a standard mapping reports, plus
- * both sticks. Anything the pad sends beyond that still appears in the frame's
- * "also reported" list, so a press is never lost.
- */
+/** The fallback grid: raw button indices and both sticks, so nothing a pad sends is hidden (D23). */
 export type GenericControl =
   | `button-${number}`
   | 'left-stick-up'
@@ -30,8 +22,7 @@ const buttons: PadDefinition<GenericControl>['inputs'] = Object.fromEntries(
 export const GENERIC: PadDefinition<GenericControl> = {
   id: 'generic',
   title: 'This controller',
-  // The picker's name for it. The title is a sentence about the pad; a tab has
-  // to say what the drawing *is*, and a grid of raw indices is the generic one.
+  // The picker's name for it. The title is a sentence about the pad; a tab has to say what the drawing *is*, and a grid of raw indices is the generic one.
   shortTitle: 'Generic',
   inputs: {
     ...buttons,

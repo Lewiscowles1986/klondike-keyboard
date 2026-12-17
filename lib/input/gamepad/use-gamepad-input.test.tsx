@@ -8,14 +8,7 @@ import {
   LEGACY_GAMEPAD_BINDINGS_STORAGE_KEY,
 } from './bindings';
 
-/**
- * Behavioural coverage for the gamepad hook.
- *
- * The hook owns four things that are easy to break and impossible to unit-test
- * through the pure helpers: the poll loop, when state is published, capture for
- * remapping, and the focus lifecycle. Everything is driven through a fake pad
- * and hand-stepped animation frames, so nothing here depends on real time.
- */
+/** Behavioural coverage for the hook: polling, publishing, capture and focus, with hand-stepped frames. */
 
 const STICK = 'Generic USB Joystick (STANDARD GAMEPAD Vendor: 0079 Product: 0006)';
 const XBOX = 'Xbox Wireless Controller (STANDARD GAMEPAD)';
@@ -45,10 +38,7 @@ function seedBindings(padId: string, bindings: Record<string, unknown>) {
   localStorage.setItem(bindingsStorageKey(padId), JSON.stringify(bindings));
 }
 
-/**
- * A pad whose buttons each do something unambiguous, so a test can assert on
- * intent rather than on whichever layout happens to ship.
- */
+/** A pad whose buttons are unambiguous, so a test asserts intent rather than a shipped layout. */
 function bindArcadePad(setup: Setup) {
   seedBindings(STICK, {
     'button:0': { kind: 'activate' },
@@ -166,8 +156,7 @@ describe('publishing pad metadata', () => {
     setup.pads.add({ id: XBOX });
     await setup.pads.frames(1);
 
-    // Identical frames must not churn: publishing on every frame would
-    // re-render the board 60 times a second.
+    // Identical frames must not churn: publishing on every frame would re-render the board 60 times a second.
     const first = setup.state().pads;
     await setup.pads.frames(5);
 
@@ -234,8 +223,7 @@ describe('publishing pad metadata', () => {
     await actAndFlush(() => {
       window.dispatchEvent(new Event('gamepaddisconnected'));
     });
-    // The event triggers publication, but the tracker only prunes a pad when it
-    // polls and no longer sees it, so one frame is needed for the removal.
+    // The event triggers publication, but the tracker only prunes a pad when it polls and no longer sees it, so one frame is needed for the removal.
     await setup.pads.frames(1);
 
     expect(setup.state().pads).toEqual([]);
@@ -426,8 +414,7 @@ describe('focus and activation', () => {
     await setup.pads.frames(1);
     expect(setup.state().focus).toEqual({ section: 'tableau', index: 0 });
 
-    // The fixture advances a virtual clock per frame, so enough frames pass the
-    // repeat delay (350ms) for the held direction to fire again.
+    // The fixture advances a virtual clock per frame, so enough frames pass the repeat delay (350ms) for the held direction to fire again.
     await setup.pads.frames(40);
 
     expect(setup.state().focus).not.toEqual({ section: 'tableau', index: 0 });
@@ -477,16 +464,13 @@ describe('focus lifecycle', () => {
     await setup.pads.frames(1);
     expect(setup.events).toEqual([{ type: 'draw' }]);
 
-    // The release will never arrive, so the held state is dropped explicitly.
-    // The button is still physically down; because the tracker forgot it, the
-    // next poll reads it as a fresh press rather than as still-held.
+    // The release will never arrive, so the held state is dropped explicitly. The button is still physically down; because the tracker forgot it, the next poll reads it as a fresh press rather than as still-held.
     await actAndFlush(() => {
       window.dispatchEvent(new Event('blur'));
     });
     await setup.pads.frames(1);
 
-    // That is the intended escape hatch: a stuck key cannot swallow every later
-    // press, and the player can press again without releasing first.
+    // That is the intended escape hatch: a stuck key cannot swallow every later press, and the player can press again without releasing first.
     expect(setup.events).toHaveLength(2);
     expect(setup.events.every((event) => event.type === 'draw')).toBe(true);
     setup.unmount();
@@ -650,8 +634,7 @@ describe('editing bindings', () => {
     await actAndFlush(() => setup.state().clearBindings());
 
     expect(setup.state().bindings).toEqual({});
-    // A stored empty mapping means "I chose nothing", which must not be
-    // mistaken for a fresh install and replaced by the shipped profile.
+    // A stored empty mapping means "I chose nothing", which must not be mistaken for a fresh install and replaced by the shipped profile.
     expect(localStorage.getItem(bindingsStorageKey(STICK))).toBe('{}');
 
     setup.pads.press(pad, 1);
@@ -863,9 +846,7 @@ describe('storage edge cases', () => {
   });
 
   it('still runs when the localStorage getter itself throws', async () => {
-    // Some embeds deny storage entirely, so even reading the property throws.
-    // jsdom defines it per instance, so the property is replaced rather than
-    // spied on the prototype.
+    // Some embeds deny storage entirely, so even reading the property throws. jsdom defines it per instance, so the property is replaced rather than spied on the prototype.
     const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
     Object.defineProperty(window, 'localStorage', {
       configurable: true,
@@ -910,8 +891,7 @@ describe('storage edge cases', () => {
 
 describe('observe mode', () => {
   it('reports presses and held inputs without playing them', async () => {
-    // The controller screen runs the same hook, so a bound button must be
-    // visible there without drawing a card behind the panel.
+    // The controller screen runs the same hook, so a bound button must be visible there without drawing a card behind the panel.
     const setup = setupGamepad({ observe: true });
     const pad = bindArcadePad(setup);
     await setup.pads.frames(1);
@@ -965,8 +945,7 @@ describe('re-enabling', () => {
     delete (navigator as { getGamepads?: unknown }).getGamepads;
 
     const pads = installPadFixture();
-    // installPadFixture defines getGamepads, so remove it again to simulate an
-    // environment without the API at all.
+    // installPadFixture defines getGamepads, so remove it again to simulate an environment without the API at all.
     delete (navigator as { getGamepads?: unknown }).getGamepads;
 
     const emitter = createEmitter<GameEvent>();

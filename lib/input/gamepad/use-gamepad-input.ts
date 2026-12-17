@@ -32,19 +32,14 @@ import {
   type GamepadSnapshot,
 } from './gamepad-tracker';
 
-/**
- * Where the pad's cursor is pointing. Kept apart from the game's selection:
- * the cursor is where the player is pointing, the selection is the card(s)
- * currently in hand. Committing the cursor emits an `activate` event, so the
- * game rules never learn that a pad exists.
- */
+/** Where the pad's cursor points, kept apart from the game's selection (D9). */
 export type GamepadFocus = { section: FocusSection; index: number };
 
 /** The most recent input seen, bound or not, for identifying buttons. */
 export type GamepadLastInput = {
   input: GamepadInputKey;
   padIndex: number;
-  /** Wall-clock time via `performance.now()`, used only to force a re-render. */
+  /** A timestamp, used only to force a re-render. */
   at: number;
 };
 
@@ -57,16 +52,9 @@ export type GamepadInputState = {
   bindings: GamepadBindings;
   /** The action awaiting an input, or `null` when not capturing. */
   listeningFor: GamepadActionId | null;
-  /**
-   * The shipped profile currently in use, or `null` when the bindings are the
-   * player's own (or there are none). Used only for the UI explaining why the
-   * pad is already bound.
-   */
+  /** The shipped profile in use, or `null` when the bindings are the player's own. */
   profileInUse: GamepadProfile | null;
-  /**
-   * Every profile the connected pad could be, when one device id stands for
-   * several controllers. Empty or single-entry for unambiguous pads.
-   */
+  /** The profiles a connected pad could be, when one id stands for several controllers (D15). */
   profileVariants: GamepadProfile[];
   /** Which of `profileVariants` is active, or `null` if none is. */
   activeProfileId: string | null;
@@ -78,18 +66,9 @@ export type GamepadInputState = {
   clearBindings: () => void;
   /** Replaces every binding, e.g. from a pasted mapping. Invalid input is ignored. */
   replaceBindings: (raw: string) => void;
-  /**
-   * Every input currently held on the pad in play, for the button tester.
-   * Empty when nothing is down, and empty in play mode for pads that are not
-   * connected.
-   */
+  /** Every input currently held, for the button tester. */
   held: GamepadInputKey[];
-  /**
-   * Every input the connected pads have reported since they appeared.
-   *
-   * The tester uses this to show controls a drawing does not know about, so a
-   * guessed button index can never make a working button invisible.
-   */
+  /** Every input the pads have reported, so a working button is never invisible. */
   seenInputs: GamepadInputKey[];
   /** The id of the pad in play, normalised, for keying its learned layout. */
   padKey: string | null;
@@ -103,53 +82,35 @@ function offset(focus: GamepadFocus | null, delta: -1 | 1): FocusStop {
   if (!focus) return DEFAULT_START;
 
   const position = focusRingIndex(focus);
-  // A cursor from an older or hand-edited state may not be on the ring; fall
-  // back to the default start rather than indexing through -1.
+  // A stale cursor may not be on the ring; falling back beats indexing through -1.
   if (position === -1) return focusStopAt(focusRingIndex(DEFAULT_START) + delta);
 
   return focusStopAt(position + delta);
 }
 
-/**
- * Steps the cursor one stop along the ring, carrying on into the next section
- * at a boundary.
- *
- * This is what lets a two-shoulder-button pad reach everything: from the last
- * column, stepping forward continues to the first foundation pile instead of
- * wrapping back to the first column.
- */
+/** Steps one stop along the ring, crossing section boundaries (D9). */
 export function stepFocus(focus: GamepadFocus | null, delta: -1 | 1): GamepadFocus {
   return offset(focus, delta);
 }
 
-/**
- * Jumps the cursor to the start of the next or previous section, i.e. the next
- * point on the ring where the section changes.
- *
- * Repeatedly stepping and repeatedly jumping therefore visit the same piles in
- * the same order; they differ only in how far each press travels. From the last
- * foundation pile, jumping forward wraps to the waste, and from the waste
- * jumping back wraps to the last foundation pile.
- */
+/** Jumps to the next section boundary on the same ring, which visits the same piles as stepping. */
 export function switchSection(focus: GamepadFocus | null, delta: -1 | 1): GamepadFocus {
   if (!focus) {
-    // Nothing focused yet: land on the near edge of the ring, so the first
-    // jump forward reaches the waste and the first jump back the foundations.
+    // Nothing focused yet, so land on the near edge of the ring.
     return { section: delta > 0 ? 'waste' : 'foundation', index: delta > 0 ? 0 : 3 };
   }
 
   let position = focusRingIndex(focus);
   if (position === -1) position = focusRingIndex(DEFAULT_START);
 
-  // Walking to the boundary rather than computing it keeps this correct for a
-  // section of any size, including the single-stop waste pile.
+  // Walking to the boundary stays correct for a section of any size.
   const count = FOCUS_RING.length;
   for (let step = 1; step <= count; step++) {
     const candidate = focusStopAt(position + delta * step);
     if (candidate.section !== focus.section) return candidate;
   }
 
-  // Unreachable while every section has a stop; kept for total safety.
+  // Unreachable while every section has a stop.
   return focus;
 }
 
@@ -171,8 +132,7 @@ function toSnapshot(pad: Gamepad): GamepadSnapshot {
     id: pad.id,
     mapping: pad.mapping,
     connected: pad.connected,
-    // Copied out at poll time: `GamepadButton` fields are live getters, so a
-    // retained reference would report whatever is true later.
+    // Copied out at poll time, because `GamepadButton` fields are live getters.
     buttons: Array.from(pad.buttons, (button) => ({
       pressed: button.pressed,
       value: button.value,
@@ -188,7 +148,7 @@ function readPads(): GamepadSnapshot[] {
       .filter((pad): pad is Gamepad => pad !== null)
       .map(toSnapshot);
   } catch {
-    // Some embeds throw on getGamepads; no pads is the honest answer there.
+    // Some embeds throw; no pads is the honest answer there.
     return [];
   }
 }
@@ -201,15 +161,7 @@ function storage(): Storage | null {
   }
 }
 
-/**
- * Polls connected gamepads and converts them into game events.
- *
- * The browser fires events for connecting and disconnecting a pad but none for
- * its buttons, so presses have to be sampled. Sampling therefore runs for as
- * long as the page is visible; `requestAnimationFrame` is already paused by the
- * browser for a hidden tab, and the tracker treats the frames in between as
- * "everything released" via an explicit reset, so no button is left stuck.
- */
+/** Polls pads into game events, since the browser has no button event (D11, D19). */
 export function useGamepadInput(
   emitter: Emitter<GameEvent>,
   options: { enabled?: boolean; observe?: boolean } = {}
@@ -221,15 +173,7 @@ export function useGamepadInput(
   const [profileChoices, setProfileChoices] = useState<ProfileChoices>(() =>
     loadProfileChoices(storage())
   );
-  /**
-   * The player's own layouts, one per pad. Keyed by the pad id so two
-   * controllers never share a mapping - the reason an arcade stick used to
-   * inherit the buttons of a pad that was bound earlier.
-   *
-   * Bindings are read straight from storage rather than mirrored into state:
-   * pads appear and disappear at any time, and every read happens during the
-   * poll that needs it.
-   */
+  /** A revision counter, not the bindings: storage is the source and this is what makes it re-read (D12). */
   const [bindingsRevision, setBindingsRevision] = useState(0);
   const [pads, setPads] = useState<GamepadMeta[]>([]);
   const [activePad, setActivePad] = useState<GamepadMeta | null>(null);
@@ -239,26 +183,14 @@ export function useGamepadInput(
   const [held, setHeld] = useState<GamepadInputKey[]>([]);
   const [seenInputs, setSeenInputs] = useState<GamepadInputKey[]>([]);
 
-  /**
-   * Shipped defaults apply only to the pad they were made for, and only until
-   * the player configures something. Any pad without a profile stays unbound.
-   *
-   * Resolution is driven by the pads that are *connected*, not just the one
-   * that has been pressed: a pad's first button press is what tells the browser
-   * it exists, so waiting for `activePad` would swallow that press.
-   */
+  /** Resolved from the connected pads, not the active one, so a first press is not swallowed (D13). */
   const connectedPadIds = useMemo(() => pads.map((pad) => pad.id), [pads]);
 
-  /**
-   * The pad whose layout is in effect. Its bindings are the ones the panel
-   * shows and the tracker uses.
-   */
+/** The pad whose layout is in effect. */
   const padId = connectedPadIds[0] ?? null;
 
   const resolved = useMemo(() => {
-    // Referenced so the dependency is real to readers and to the linter: an
-    // edit bumps the revision, which is what re-reads storage. Without this the
-    // layout would be read once per pad and never refresh after a rebind.
+    // Bumping the revision is what re-reads storage; the value itself is unused.
     void bindingsRevision;
 
     const stored = loadGamepadBindings(storage(), padId);
@@ -272,15 +204,7 @@ export function useGamepadInput(
   const bindings: GamepadBindings = resolved.bindings;
   const profile = resolved.profile;
 
-  /**
-   * One pad id can stand for several controllers - a USB adapter reports the
-   * same ids whichever pad is plugged into it - so the variants are offered to
-   * the player instead of being guessed.
-   *
-   * Offered even when the player already has their own mapping: they may have
-   * set it up before the choice existed, or want to switch controllers now.
-   * Choosing writes a mapping, which is how the choice takes effect.
-   */
+  /** Variants are offered even when a mapping exists, since a player may want to switch now (D15). */
   const profileVariants = useMemo(() => {
     for (const id of connectedPadIds) {
       const variants = profilesForPadId(id);
@@ -289,13 +213,7 @@ export function useGamepadInput(
     return [];
   }, [connectedPadIds]);
 
-  /**
-   * The active variant while the player has their own mapping.
-   *
-   * `profileInUse` is null once anything is saved - the bindings are the
-   * player's now - but the picker still needs to show which controller they
-   * chose, so this is derived from the remembered choice instead.
-   */
+  /** The chosen variant, derived from the remembered choice once a mapping exists (D15). */
   const activeProfileId = useMemo(() => {
     const padId = connectedPadIds.find((id) => profilesForPadId(id).length > 1);
     if (!padId) return null;
@@ -306,13 +224,7 @@ export function useGamepadInput(
   }, [connectedPadIds, profileChoices]);
 
   const bindingsRef = useRef(bindings);
-  /**
-   * Whether the pad is only being observed, read by the poll loop each frame.
-   *
-   * Deliberately a ref rather than an effect dependency: changing screens must
-   * not tear down and rebuild the loop, because a rebuilt tracker has no record
-   * of the pads it had already published and would miss a disconnect.
-   */
+  /** A ref, not an effect dependency: rebuilding the loop would forget a pending disconnect (D19). */
   const observeRef = useRef(observe);
   const padIdRef = useRef<string | null>(padId);
   const choicesRef = useRef(profileChoices);
@@ -348,22 +260,14 @@ export function useGamepadInput(
   const cancelListening = useCallback(() => setListeningFor(null), []);
   const beginListening = useCallback((actionId: GamepadActionId) => setListeningFor(actionId), []);
 
-  /**
-   * Every edit goes through here, which is what makes a choice stick: the
-   * first change writes a mapping for *that pad* to storage, and from then on
-   * its shipped profile is never used again - even if the mapping is empty.
-   *
-   * `padIdRef` rather than `padId` because the poll loop is created once and
-   * must always write to whichever pad is actually connected.
-   */
+/** Every edit goes through here, so the first change retires the profile for that pad (D13). */
   const commitBindings = useCallback((next: GamepadBindings) => {
     saveGamepadBindings(storage(), padIdRef.current, next);
     bindingsRef.current = next;
     setBindingsRevision((revision) => revision + 1);
   }, []);
 
-  // The poll loop is created once but needs the latest commit function, which
-  // closes over the current bindings.
+  // The loop is created once but must always call the latest commit.
   const commitRef = useRef(commitBindings);
   useEffect(() => {
     commitRef.current = commitBindings;
@@ -397,10 +301,7 @@ export function useGamepadInput(
         return next;
       });
 
-      // Picking a controller is a deliberate choice, not a default, so it is
-      // written as the player's mapping. That makes it take effect immediately
-      // (a saved mapping always wins over the profile) and survives a reload
-      // even for a pad whose ids cannot tell the variants apart.
+      // Written as the player's mapping, so it wins at once and survives a reload (D15).
       commitBindings(chosen.bindings);
     },
     [commitBindings, connectedPadIds]
@@ -417,12 +318,10 @@ export function useGamepadInput(
       }
 
       if (action.kind === 'activate') {
-        // Acting before moving starts from the first column, so the first
-        // press on a pad does something instead of being swallowed.
+        // Acting before moving starts from the first column, so the first press does something.
         const current = focusRef.current ?? { section: 'tableau' as const, index: 0 };
         setFocusSafely(current);
-        // What this means is the game's decision: it depends on what is in
-        // hand, which only the game knows.
+        // The game decides what Act means, since only it knows what is in hand (D10).
         emitter.emit({ type: 'activate', target: focusTarget(current) });
         return;
       }
@@ -440,17 +339,14 @@ export function useGamepadInput(
   useEffect(() => {
     if (!enabled || !supported) return;
 
-    // The tracker asks for bindings every frame; this is the resolved set, so
-    // a shipped profile is live as soon as the pad is reported.
+    // The tracker asks for bindings every frame, so a shipped profile is live as soon as the pad is.
     const tracker = createGamepadTracker(() => bindingsRef.current, () => ({
       observe: observeRef.current,
     }));
     let frame = 0;
     let running = true;
 
-    // Polling runs every frame but a pad only changes when it connects, so
-    // state is only published when something actually differs. Without this,
-    // each frame would re-render the board.
+    // Published only when something differs, or every frame would re-render the board.
     let published: GamepadMeta[] = [];
     let publishedActive: GamepadMeta | null = null;
 
@@ -487,14 +383,10 @@ export function useGamepadInput(
 
       const snapshots = readPads();
 
-      // Bindings are resolved from this frame's pads, before the frame is
-      // interpreted. A pad only appears in `getGamepads()` once it has been
-      // used, so resolving from React state would discard that first press -
-      // which is exactly the press a player expects to draw a card.
+      // Resolved from this frame, since a pad is absent until its first press (D13).
       const framePadIds = snapshots.map((pad) => pad.id);
       const framePadId = framePadIds[0] ?? null;
-      // Remembered so a binding change writes to the pad in play, not to
-      // whatever React last rendered.
+      // So a binding change writes to the pad in play, not to last render's state.
       padIdRef.current = framePadId;
 
       bindingsRef.current = resolveBindings(
@@ -511,9 +403,7 @@ export function useGamepadInput(
         setLastInput({ input, padIndex: pad.index, at: now });
       }
 
-      // Only published when the set really changes: a pad with a stick resting
-      // on nothing reports an empty set every frame, and re-rendering the whole
-      // board sixty times a second for that would be free work.
+      // Published only when the set changes; an empty set repeats every frame.
       setHeld((previous) =>
         previous.length === result.held.length &&
         previous.every((input, index) => input === result.held[index])
@@ -534,8 +424,7 @@ export function useGamepadInput(
 
       publishPads();
 
-      // Cheap to compare and only grows, so a re-render happens only when the
-      // player presses a control the pad had not used before.
+      // Only grows, so this re-renders only on a control the pad has not used.
       const seen = tracker.seenInputs();
       setSeenInputs((previous) =>
         previous.length === seen.length && previous.every((input, index) => input === seen[index])
@@ -553,8 +442,7 @@ export function useGamepadInput(
     };
 
     const onVisibilityChange = () => {
-      // Leaving the tab means a held button will never produce its release, so
-      // the held state has to be dropped explicitly.
+      // A held button never produces its release once the tab is hidden.
       if (document.visibilityState === 'hidden') forgetHeld();
     };
 

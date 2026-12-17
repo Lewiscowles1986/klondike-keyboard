@@ -14,16 +14,7 @@ import type { GamepadBindings } from '@/lib/input/gamepad/bindings';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/**
- * The behaviour the frame gives every drawing.
- *
- * `pads.test.tsx` covers the link between a definition and its artwork: does a
- * binding light the control the map names. What that file does not touch is the
- * frame's own behaviour - the click-to-teach interaction, the notes about
- * unrecognised inputs, and the coverage summary - because they are wired in the
- * controller screen rather than by any one drawing. They are tested here
- * directly, so a synthetic definition can stand in for a pad nobody owns.
- */
+/** The frame's own behaviour: teaching, notes about unknown inputs, and coverage. */
 function render(ui: ReactElement): { container: HTMLDivElement; root: Root } {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -84,8 +75,7 @@ describe('padCoverage', () => {
     });
     const bindings: GamepadBindings = { 'button:0': { kind: 'activate' } };
 
-    // The summary is shown above the drawing, so it has to count the pad's own
-    // inputs rather than a global list, or a six-button pad reads as unwired.
+    // The summary is shown above the drawing, so it has to count the pad's own inputs rather than a global list, or a six-button pad reads as unwired.
     expect(padCoverage(padDefinition, bindings)).toBe('1 of 3 known inputs are bound');
   });
 
@@ -123,8 +113,7 @@ describe('teaching a control', () => {
     });
 
     const a = control(container, 'a');
-    // Without these, the drawing is decorative and a keyboard user cannot
-    // start teaching it, which is the whole point of the controller screen.
+    // Without these, the drawing is decorative and a keyboard user cannot start teaching it, which is the whole point of the controller screen.
     expect(a.getAttribute('role')).toBe('button');
     expect(a.getAttribute('tabindex')).toBe('0');
     expect(a.getAttribute('class')).toContain('cursor-pointer');
@@ -266,8 +255,7 @@ describe('what the frame says about the pad', () => {
       held: ['button:9'],
     });
 
-    // "This pad also reports..." is only useful if a press shows up there while
-    // the player is pressing it, not after they let go.
+    // "This pad also reports..." is only useful if a press shows up there while the player is pressing it, not after they let go.
     expect(container.querySelector('[data-testid="pad-undocumented-button:9"]')?.className).toContain(
       'bg-neon-cyan/20'
     );
@@ -285,8 +273,7 @@ describe('what the frame says about the pad', () => {
       learned: { a: ['button:9'] },
     });
 
-    // The drawing now has somewhere to show it, so listing it as unknown would
-    // contradict the summary above it.
+    // The drawing now has somewhere to show it, so listing it as unknown would contradict the summary above it.
     expect(container.querySelector('[data-testid="pad-undocumented-button:9"]')).toBeNull();
 
     teardown({ container, root });
@@ -321,8 +308,7 @@ describe('what the frame says about the pad', () => {
 
 describe('drawing a control', () => {
   it('lights a bare direction that is held', () => {
-    // The Xbox sticks are drawn as bare arrows, so the held state has to reach
-    // that path too or leaning a stick never lights anything.
+    // The Xbox sticks are drawn as bare arrows, so the held state has to reach that path too or leaning a stick never lights anything.
     const { container, root } = renderFrame({
       definition: definition({ inputs: { 'button:0': 'up' } }),
       bindings: { 'button:0': { kind: 'step-focus', delta: 1 } },
@@ -350,8 +336,7 @@ describe('drawing a control', () => {
   });
 
   it('keeps a bare direction lit after a quick lean is released', () => {
-    // Leaning a stick and letting go between two polls is the normal way to
-    // step the cursor, so the arrow has to stay lit on `lastInput` alone.
+    // Leaning a stick and letting go between two polls is the normal way to step the cursor, so the arrow has to stay lit on `lastInput` alone.
     const { container, root } = renderFrame({
       definition: definition({ inputs: { 'button:0': 'up' } }),
       held: [],
@@ -410,8 +395,7 @@ describe('drawing a control', () => {
   });
 
   it('keeps a quick press visible after the button is released', () => {
-    // `lastInput` exists so a tap is not lost between polls; without it the
-    // light would flicker at best and never show at worst.
+    // `lastInput` exists so a tap is not lost between polls; without it the light would flicker at best and never show at worst.
     const { container, root } = renderFrame({
       definition: definition({ inputs: { 'button:0': 'a' } }),
       held: [],
@@ -461,8 +445,7 @@ describe('drawing a control', () => {
       children: createElement(PadButton, { id: 'a', x: 10, y: 10 }),
     });
 
-    // A system button has no printed label, so the screen reader has to get
-    // something better than the internal control name.
+    // A system button has no printed label, so the screen reader has to get something better than the internal control name.
     expect(control(container, 'a').getAttribute('aria-label')).toBe(
       'Button 0: Act on focused pile (contextual)'
     );
@@ -471,8 +454,7 @@ describe('drawing a control', () => {
   });
 
   it('honours a lesson recorded before controls had names', () => {
-    // Older saves keyed lessons by the printed label. Losing them would make a
-    // player re-teach a pad that was already correct.
+    // Older saves keyed lessons by the printed label. Losing them would make a player re-teach a pad that was already correct.
     const { container, root } = renderFrame({
       definition: definition({ inputs: { 'button:0': 'a' } }),
       held: ['button:77'],
@@ -501,8 +483,7 @@ describe('drawing a control', () => {
   });
 
   it('lights a direction key, not just a bare arrow', () => {
-    // The d-pads on the SNES, Genesis and Xbox drawings are direction keys, so
-    // a held d-pad direction has to light through this path as well.
+    // The d-pads on the SNES, Genesis and Xbox drawings are direction keys, so a held d-pad direction has to light through this path as well.
     const { container, root } = renderFrame({
       definition: definition({ inputs: { 'axis:1:-': 'dpad-up' } }),
       held: ['axis:1:-'],
@@ -528,8 +509,7 @@ describe('drawing a control', () => {
       children: createElement(PadButton, { id: 'dpad-up', x: 10, y: 10, direction: 'up' }),
     });
 
-    // The key gets a heavier outline while it waits, the same as any other
-    // control, so the player can see which one they are about to re-teach.
+    // The key gets a heavier outline while it waits, the same as any other control, so the player can see which one they are about to re-teach.
     const rect = control(container, 'dpad-up').querySelector('rect');
     expect(rect?.getAttribute('stroke-width')).toBe('2');
 
@@ -558,8 +538,7 @@ describe('drawing a control', () => {
   });
 
   it('shows a control with no input mapping as unbound rather than crashing', () => {
-    // A drawing that names a control its definition forgot is a bug, but it
-    // must not take the whole controller screen down with it.
+    // A drawing that names a control its definition forgot is a bug, but it must not take the whole controller screen down with it.
     const { container, root } = renderFrame({
       definition: definition({ inputs: {} }),
       children: createElement(PadButton, { id: 'orphan', x: 10, y: 10 }),
@@ -567,8 +546,7 @@ describe('drawing a control', () => {
 
     const orphan = control(container, 'orphan');
     expect(orphan.getAttribute('data-bound')).toBeNull();
-    // With no printed label and no input, the control's own name is the only
-    // thing left to announce.
+    // With no printed label and no input, the control's own name is the only thing left to announce.
     expect(orphan.getAttribute('aria-label')).toBe('orphan: Unbound');
 
     teardown({ container, root });
@@ -606,8 +584,7 @@ describe('PadDpad', () => {
       }),
     });
 
-    // One arrow path serves all four directions, rotated into place; a wrong
-    // angle would put the arrow on the wrong side of the cluster.
+    // One arrow path serves all four directions, rotated into place; a wrong angle would put the arrow on the wrong side of the cluster.
     const rotations = (['up', 'right', 'down', 'left'] as const).map((direction) => [
       direction,
       control(container, direction).querySelector('g')?.getAttribute('transform'),
@@ -624,8 +601,7 @@ describe('PadDpad', () => {
   });
 
   it('draws only the directions the drawing supplies', () => {
-    // `controls` is deliberately partial: a stick well may show four ways, a
-    // pad with a two-way rocker only two.
+    // `controls` is deliberately partial: a stick well may show four ways, a pad with a two-way rocker only two.
     const { container, root } = renderFrame({
       definition: definition({ inputs: { 'button:0': 'left' } }),
       children: createElement(PadDpad, {
@@ -689,8 +665,7 @@ describe('PadBody', () => {
 
 describe('mistakes in a drawing', () => {
   it('fails loudly when a control is drawn outside a frame', () => {
-    // Rendering a stray PadButton is a bug in a drawing, and a clear error at
-    // render time beats an empty pad that looks like a pad with no bindings.
+    // Rendering a stray PadButton is a bug in a drawing, and a clear error at render time beats an empty pad that looks like a pad with no bindings.
     expect(() =>
       render(
         createElement(

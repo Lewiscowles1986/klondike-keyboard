@@ -3,13 +3,7 @@
 import type { PadDefinition } from '@/lib/input/gamepad/layouts';
 import { PadBody, PadButton, PadDpad, PadFrame, PadStick, type PadViewProps } from './pad-frame';
 
-/**
- * Classic arcade controller: ten buttons and a stick.
- *
- * Buttons 0-9 are the action buttons; the stick reports on axes 0 and 1, which
- * is what `ARCADE_STICK_BINDINGS` uses. Any of the ten buttons can be bound, so
- * all ten are drawn.
- */
+/** The classic arcade stick drawing: ten buttons and a stick, all of them bindable. */
 export type ArcadeControl =
   | 'stick-up'
   | 'stick-down'
@@ -34,8 +28,7 @@ export const ARCADE: PadDefinition<ArcadeControl> = {
     'axis:1:+': 'stick-down',
     'axis:0:-': 'stick-left',
     'axis:0:+': 'stick-right',
-    // Two rows of four action buttons, angled like a real panel. Button 0 is
-    // the shipped Act, 1 draws and 2 deselects.
+    // Two rows of four action buttons, angled like a real panel. Button 0 is the shipped Act, 1 draws and 2 deselects.
     'button:0': 'button-1',
     'button:1': 'button-2',
     'button:2': 'button-3',

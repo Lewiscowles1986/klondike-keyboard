@@ -1,18 +1,6 @@
 import { useEffect, useState } from 'react';
 
-/**
- * Which screen is showing.
- *
- * The board, the controller tester and the settings each need the whole screen
- * on a phone, and asking a player to scroll past a remap table to reach their
- * cards is not a layout - it is a compromise. They are therefore separate
- * screens rather than sections of one long page.
- *
- * A three-way switch, not a router: there is one page, no server, and the app
- * must survive being reloaded offline. The location hash is used because it is
- * the one piece of navigation state a static host will serve without a rewrite
- * rule, and it means the back button and a deep link both work.
- */
+/** The current screen, held in the location hash rather than a router (D20). */
 export type Screen = 'play' | 'controllers' | 'settings';
 
 export const SCREENS: readonly Screen[] = ['play', 'controllers', 'settings'];
@@ -32,17 +20,11 @@ export function screenFromHash(hash: string): Screen {
 }
 
 export function hashForScreen(screen: Screen): string {
-  // The board keeps the bare URL, so the app's own link is the canonical one.
+  // The board keeps the bare URL, which is the canonical link.
   return screen === 'play' ? '#/' : `${HASH_PREFIX}${screen}`;
 }
 
-/**
- * The current screen, kept in sync with the location hash.
- *
- * `replaceState` is deliberately not used: pushing a history entry is what
- * makes Android's back gesture and the browser's back button leave a settings
- * screen instead of leaving the game, which is what a player expects.
- */
+/** The screen, kept in sync with the hash; a history entry lets the back gesture leave a menu (D20). */
 export function useScreen(): [Screen, (screen: Screen) => void] {
   const [screen, setScreen] = useState<Screen>(() =>
     screenFromHash(typeof window === 'undefined' ? '' : window.location.hash)
@@ -57,8 +39,7 @@ export function useScreen(): [Screen, (screen: Screen) => void] {
   const navigate = (next: Screen) => {
     const hash = hashForScreen(next);
     if (window.location.hash === hash) {
-      // Already there: still update state, so a caller can reset the screen
-      // without depending on a history event that will never fire.
+      // Still update state, since no history event will fire for the same hash.
       setScreen(next);
       return;
     }

@@ -7,7 +7,7 @@ export type Card = {
   faceUp: boolean;
 };
 
-// Function to create a shuffled deck with a seed
+/** A shuffled deck, reproducible from its seed (D1). */
 const createDeck = (seed: number): Card[] => {
   const deck = SUITS.flatMap(suit =>
     RANKS.map(rank => ({ suit, rank, faceUp: false }))
@@ -15,7 +15,7 @@ const createDeck = (seed: number): Card[] => {
   return shuffle(deck, seed);
 };
 
-// Simple linear congruential generator (LCG) for a seeded random number
+/** A linear congruential generator, so a deal survives a reload (D1). */
 const seededRandom = (seed: number): () => number => {
   let currentSeed = seed;
   return () => {
@@ -24,7 +24,7 @@ const seededRandom = (seed: number): () => number => {
   };
 };
 
-// Fisher-Yates shuffle algorithm using seeded random
+/** Fisher-Yates, driven by `seededRandom`; changing it changes every seed's deal. */
 const shuffle = (array: Card[], seed: number): Card[] => {
   const random = seededRandom(seed);
   for (let i = array.length - 1; i > 0; i--) {

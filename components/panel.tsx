@@ -1,12 +1,6 @@
 import { cn } from '@/lib/utils';
 
-/**
- * A panel on a menu screen.
- *
- * The screens share one visual language: a dark card outlined in dim cyan,
- * lifted off the felt, with a gold heading. Keeping that in one component means
- * a new section cannot arrive with its own idea of what a section looks like.
- */
+/** A panel on a menu screen, so a new section cannot invent its own look. */
 export function Panel({
   title,
   description,

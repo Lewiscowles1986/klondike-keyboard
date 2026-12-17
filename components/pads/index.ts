@@ -9,21 +9,7 @@ import { ArcadeView, ARCADE } from './arcade';
 import { GenericView, GENERIC } from './generic';
 import type { PadViewProps } from './pad-frame';
 
-/**
- * The drawings, one component each.
- *
- * The four presets are the pads with a shipped profile in `bindings.ts`, in the
- * order the picker lists them, followed by the generic grid. Everything without
- * a drawing falls back to that grid.
- *
- * The grid is offered even though it is a fallback: it is the only drawing that
- * shows the raw button indices a pad reports, which is what a player needs when
- * a preset's guess is wrong. Without it in the strip, choosing a named drawing
- * for a pad left no way back to the neutral view.
- *
- * A view is chosen by the same id the profile uses, so a pad and its drawing
- * cannot drift apart: `xbox-wireless` is both the profile id and the view id.
- */
+/** The drawings, picker order first, with the generic grid as the fallback (D23). */
 export type PadEntry = { definition: PadDefinition; View: ComponentType<PadViewProps> };
 
 const ENTRIES: readonly PadEntry[] = [

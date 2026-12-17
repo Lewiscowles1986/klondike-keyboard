@@ -1,30 +1,12 @@
-/**
- * A minimal renderer for exercising `useGamepadInput` under Jest.
- *
- * The project has no React testing library, and adding one just for this would
- * be a large dependency for a small need. A hook only needs three things:
- * something to hold its state across renders, a way to force a re-render when
- * React schedules one, and `act` so effects and state updates are flushed
- * deterministically.
- *
- * This file is test infrastructure: it lives beside the tests but is not
- * imported by the app.
- */
+/** Test infrastructure for `useGamepadInput`: a minimal hook renderer and a scriptable pad. */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { createElement, type ReactElement } from 'react';
 
-// React 19 refuses to batch updates outside `act` unless it is told this is a
-// test environment; without it every state update warns and act is a no-op.
+// React 19 needs this to batch inside `act`; without it every update warns.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/**
- * Renders `useHook` inside a component and re-renders whenever React commits.
- *
- * `render` is called once by React and again after every state update, via the
- * `onRendered` callback, so the returned object is always the latest hook
- * result - the same thing a component would see.
- */
+/** Renders a hook in a component, so `result()` always returns the latest value. */
 export function renderHook<T>(useHook: () => T): { result: () => T; unmount: () => void } {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -53,12 +35,7 @@ export function renderHook<T>(useHook: () => T): { result: () => T; unmount: () 
   };
 }
 
-/**
- * Runs `fn` inside `act` and flushes React's work and any queued microtasks.
- *
- * The poll loop is driven by `requestAnimationFrame`, so tests advance it
- * explicitly rather than waiting on wall-clock time.
- */
+/** Runs `fn` inside `act` and flushes queued microtasks before assertions. */
 export async function actAndFlush(fn: () => void | Promise<void>): Promise<void> {
   await act(async () => {
     await fn();
@@ -67,14 +44,7 @@ export async function actAndFlush(fn: () => void | Promise<void>): Promise<void>
   });
 }
 
-/**
- * A scriptable stand-in for a physical pad, plus control over the animation
- * frames that drive polling.
- *
- * Frames are stepped by hand rather than waiting on jsdom's timer, which makes
- * every poll deterministic: a test decides exactly how many frames the app sees
- * and what the pad reports on each one.
- */
+/** A scriptable pad and a manual frame queue, so every poll is deterministic. */
 export type FakePad = {
   index: number;
   id: string;
@@ -91,12 +61,7 @@ export type PadFixture = {
   /** Sets one button's pressed state. */
   press: (pad: FakePad, button: number, pressed?: boolean) => void;
   setAxis: (pad: FakePad, axis: number, value: number) => void;
-  /**
-   * Runs `frames` animation frames, with `before` called before each one.
-   *
-   * Each frame advances a virtual clock by `frameMs`, so time-dependent
-   * behaviour (repeat delays) is exercised without any real waiting.
-   */
+  /** Runs frames with `before` called first; each advances a virtual clock, so repeat delays are testable. */
   frames: (count?: number, before?: (frame: number) => void) => Promise<void>;
   /** The virtual clock, in milliseconds, as the hook last saw it. */
   clock: () => number;
@@ -106,19 +71,12 @@ export type PadFixture = {
   requested: () => number;
 };
 
-/**
- * Installs a fake gamepad API and a manual frame queue.
- *
- * `getGamepads` is defined even though jsdom lacks it, because the hook checks
- * for its presence to decide whether running is possible at all.
- */
+/** Installs a fake `getGamepads` and a manual frame queue; jsdom lacks both. */
 export function installPadFixture(): PadFixture {
   const pads: FakePad[] = [];
   let queue: FrameRequestCallback[] = [];
   let requested = 0;
-  // A virtual clock, advanced per frame. Real time cannot be used: a loop of
-  // thirty frames finishes in a few milliseconds, so a 350ms repeat delay would
-  // never elapse and the repeat behaviour would be untestable.
+  // Virtual time: thirty real frames take milliseconds, so a 350ms repeat delay would never elapse.
   let now = 0;
   const frameMs = 1000 / 60;
 
@@ -139,8 +97,7 @@ export function installPadFixture(): PadFixture {
   }) as typeof requestAnimationFrame;
 
   globalThis.cancelAnimationFrame = ((handle: number) => {
-    // Handles are 1-based positions in the queue; cancelling is rare here, so
-    // clearing the whole pending queue is a safe over-approximation.
+    // Handles are 1-based positions in the queue; cancelling is rare here, so clearing the whole pending queue is a safe over-approximation.
     void handle;
     queue = [];
   }) as typeof cancelAnimationFrame;

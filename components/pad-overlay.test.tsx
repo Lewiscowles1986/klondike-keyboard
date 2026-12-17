@@ -5,13 +5,7 @@ import { diagramFor, type PadEntry } from './pads';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/**
- * The overlay's one job is to pick a drawing and pass it the pad state.
- *
- * It has no logic of its own, which is exactly why it needs a test: a prop
- * dropped here does not throw or fail to compile, it silently stops one part of
- * the screen working - teaching, the learning highlight, or the labels.
- */
+/** The overlay only passes props through, so a dropped one fails silently and needs a test. */
 function render(ui: ReactElement): { container: HTMLDivElement; root: Root } {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -62,8 +56,7 @@ describe('PadOverlay', () => {
   });
 
   it('forwards every piece of pad state to the drawing', () => {
-    // All of these arrive together from the connected pad, so they are asserted
-    // together: each is a different thing the screen would stop doing.
+    // All of these arrive together from the connected pad, so they are asserted together: each is a different thing the screen would stop doing.
     const view = renderOverlay({
       bindings: { 'button:0': { kind: 'activate' } },
       held: ['button:0'],
@@ -106,9 +99,7 @@ describe('PadOverlay', () => {
   });
 
   it('re-exports the coverage summary the controller screen shows', () => {
-    // `gamepad-controls` imports `padCoverage` from this module, not from
-    // `pads`. Reading it through here is what keeps that re-export honest: a
-    // rename in `pad-frame` would otherwise surface as a runtime undefined.
+    // `gamepad-controls` imports `padCoverage` from this module, not from `pads`. Reading it through here is what keeps that re-export honest: a rename in `pad-frame` would otherwise surface as a runtime undefined.
     expect(padCoverage(XBOX.definition, {})).toMatch(/^\d+ of \d+ known inputs are bound$/);
   });
 });

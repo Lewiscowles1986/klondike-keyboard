@@ -5,13 +5,14 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+/** A random integer in `[min, max)`, from `Math.random` (D1). */
 export function getRandomInt(min: number, max: number): number {
   if (min > max) {
     throw Error("Invalid input");
   }
   const minCeiled = Math.ceil(min);
   const maxFloored = Math.floor(max);
-  return Math.floor(Math.random() * (maxFloored - minCeiled) + minCeiled); // The maximum is exclusive and the minimum is inclusive
+  return Math.floor(Math.random() * (maxFloored - minCeiled) + minCeiled);
 }
 
 export function getQueryParam(location: Location, name: string): string | null {

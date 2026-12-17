@@ -13,18 +13,14 @@
       content="Klondike solitaire you can play with a keyboard, a gamepad, or an arcade stick. Works offline once loaded."
     />
 
-    <!-- The colour the browser tints its UI with, matching the artwork. -->
+    <!-- The colour the browser tints its UI with. -->
     <meta name="theme-color" content="#052e1a" />
-    <!-- Ask iOS to install as a standalone app rather than a bookmark. -->
+    <!-- Install as a standalone app on iOS rather than a bookmark. -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Klondike" />
 
-    <!--
-      Open Graph and Twitter cards. `%SOCIAL_IMAGE%` is replaced at build time
-      with an absolute URL, because preview crawlers require one and cannot
-      resolve a relative path.
-    -->
+    <!-- Link cards; `%SOCIAL_IMAGE%` becomes absolute at build time, which crawlers require. -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Klondike Keyboard" />
     <meta property="og:title" content="Klondike Keyboard - solitaire with alternative inputs" />

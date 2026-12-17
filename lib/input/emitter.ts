@@ -5,12 +5,13 @@ export type Emitter<T> = {
   subscribe: (listener: Listener<T>) => () => void;
 };
 
+/** A subscribe/emit pair, kept free of React so the game can hold it across renders. */
 export function createEmitter<T>(): Emitter<T> {
   const listeners = new Set<Listener<T>>();
 
   return {
     emit(event) {
-      // Iterate a copy: a listener may unsubscribe (or subscribe) while handling.
+      // Iterate a copy: a listener may subscribe or unsubscribe while handling.
       for (const listener of [...listeners]) {
         listener(event);
       }

@@ -1,4 +1,4 @@
-# Builds the static Vite site and deploys it to GitHub Pages.
+# Republishes production and the preview together, since one Pages site deploys whole (D28).
 name: Deploy static site to Pages
 
 on:
@@ -47,7 +47,7 @@ jobs:
           git checkout -
           npm ci
           BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}"
-          # URL/filesystem-safe slug from the branch, e.g. feat/my-cool-change -> feat-my-cool-change
+          # A URL-safe slug from the branch name.
           SLUG="$(printf '%s' "$BRANCH" \
             | tr '[:upper:]' '[:lower:]' \
             | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
@@ -70,8 +70,7 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
-      # Sticky comment: one per pull request, edited on every deploy rather
-      # than appended, so the thread does not fill with stale links.
+      # One sticky comment per pull request, edited rather than appended (D28).
       - name: Comment preview link on the pull request
         if: >-
           always() &&

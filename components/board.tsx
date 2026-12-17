@@ -8,44 +8,23 @@ import type { GamepadFocus } from '@/lib/input/gamepad/use-gamepad-input';
 import type { SolitaireGame } from '@/lib/game/use-solitaire-game';
 import { cn } from '@/lib/utils';
 
-/**
- * The table.
- *
- * Everything about where a card sits is expressed with the sizing custom
- * properties from `globals.css` (`--card-width`, `--card-height`,
- * `--card-fan`), so the same markup is a phone-sized board and a desktop one.
- * Nothing here decides how big a card is; that is the stylesheet's job, which
- * is also what keeps seven columns fitting a 320px screen.
- *
- * Selection and cursor focus are exposed as `data-selected` / `data-focused`
- * attributes rather than as a particular border colour. The visual treatment
- * can change without any test or consumer caring, and the attributes state the
- * fact instead of describing the paint.
- */
+/** The table; CSS sizes it, and state is exposed as `data-selected` / `data-focused` (D21, D22). */
 
 export type BoardProps = {
   game: SolitaireGame;
   focus: GamepadFocus | null;
-  /**
-   * The element to focus. Owned by the app rather than by the board, because
-   * the keyboard listener lives there and needs the same element when the
-   * player comes back to this screen.
-   */
+  /** Owned by the app, which needs the same element when the player returns. */
   boardRef?: React.RefObject<HTMLDivElement | null>;
   className?: string;
 };
 
 export function Board({ game, focus, boardRef: externalRef, className }: BoardProps) {
-  // A local ref keeps the board usable on its own (a page that does not wire
-  // up the app shell), without the app having to supply one.
+  // A local ref keeps the board usable without the app shell supplying one.
   const localRef = useRef<HTMLDivElement>(null);
   const boardRef = externalRef ?? localRef;
   const { deck, tableau, foundation, gameWon, seed } = game;
 
-  // Clicks are resolved into the same events the keyboard emits, so the rules
-  // stay unaware of where an action came from. Card clicks sit inside their
-  // column's click target, so they stop propagating: without that, clicking a
-  // card would also be read as clicking the column's empty space.
+  // Clicks become the events the keyboard emits; stopping propagation keeps a card click off its column.
   const clickTarget =
     (target: PointerTarget, options: { doubleClick?: boolean } = {}) =>
     (domEvent?: React.MouseEvent) => {
@@ -54,8 +33,7 @@ export function Board({ game, focus, boardRef: externalRef, className }: BoardPr
       if (event) game.emitter.emit(event);
     };
 
-  // Every pile stops propagation in its own handler, so a click that reaches
-  // the playfield wrapper landed on genuinely empty space: that deselects.
+  // Only a click that reached the wrapper landed on empty felt, which deselects.
   const clickEmptyBoard = (domEvent?: React.MouseEvent) => {
     domEvent?.stopPropagation();
     const event = resolvePointerTarget({ kind: 'board' });
@@ -83,7 +61,7 @@ export function Board({ game, focus, boardRef: externalRef, className }: BoardPr
         data-testid="playfield"
       >
         <div className="flex items-start justify-between gap-2">
-          {/* Deck and waste, side by side exactly as a player expects. */}
+          {/* Deck and waste, side by side. */}
           <div
             className={cn(
               'flex items-start gap-1 rounded-lg p-1 sm:gap-2',
@@ -124,8 +102,7 @@ export function Board({ game, focus, boardRef: externalRef, className }: BoardPr
                   key={k}
                   className="shrink-0"
                   data-testid="waste-card"
-                  // The three-card waste fans sideways so the top card's rank
-                  // is visible while the ones beneath it still read as a pile.
+                  // Three-card waste fans sideways so the top card's rank stays visible.
                   style={{
                     marginLeft: k === 0 ? undefined : 'calc(var(--card-width) * -0.55)',
                     zIndex: k,
@@ -145,7 +122,7 @@ export function Board({ game, focus, boardRef: externalRef, className }: BoardPr
             })}
           </div>
 
-          {/* Foundations, with a faint suit so an empty pile says what it wants. */}
+          {/* A faint suit marks what an empty foundation wants. */}
           <div className="flex items-start gap-1 sm:gap-2">
             {foundation.map((pile, index) => {
               const pileFocused = focus?.section === 'foundation' && focus.index === index;
@@ -197,9 +174,7 @@ export function Board({ game, focus, boardRef: externalRef, className }: BoardPr
             return (
               <div
                 key={columnIndex}
-                // The column stays a full-height drop target. The focus marker is
-                // drawn by the inner wrapper, which is sized to the cards, so the
-                // ring hugs them instead of outlining the whole tall drop area.
+                // Full-height drop target; the focus ring is drawn by the inner wrapper, which hugs the cards.
                 className="min-h-[var(--card-height)]"
                 data-testid={`tableau-${columnIndex}`}
                 onClick={clickTarget({
@@ -220,9 +195,7 @@ export function Board({ game, focus, boardRef: externalRef, className }: BoardPr
                 )}
 
                 <div
-                  // `w-fit` hugs whatever cards are there; the minimum keeps an
-                  // empty column card-sized so the focus ring cannot collapse to
-                  // nothing. No padding or border, so nothing can shift layout.
+                  // `w-fit` hugs the cards, and the minimum keeps an empty column card-sized.
                   className={cn(
                     'w-fit rounded-md',
                     'min-h-[var(--card-height)] min-w-[var(--card-width)]',
@@ -234,10 +207,7 @@ export function Board({ game, focus, boardRef: externalRef, className }: BoardPr
                   {column.map((card, cardIndex) => (
                     <div
                       key={cardIndex}
-                      // The fan is a negative top margin, so the cards overlap
-                      // and the column keeps its natural height. Later cards
-                      // paint above earlier ones, which is what leaves each
-                      // card's top corner showing.
+                      // A negative top margin fans the cards and leaves each top corner showing.
                       style={{ marginTop: cardIndex === 0 ? undefined : 'calc(var(--card-fan) - var(--card-height))' }}
                     >
                       <PlayingCard
@@ -261,11 +231,7 @@ export function Board({ game, focus, boardRef: externalRef, className }: BoardPr
             );
           })}
 
-          {/*
-            A watermark for the empty felt under the tableau. A real table is
-            tall so a deep column has somewhere to go; without this the unused
-            part reads as an unfinished layout rather than a table.
-          */}
+          {/* A watermark, so the empty felt reads as a table rather than an unfinished layout. */}
           <div
             className="pointer-events-none absolute inset-x-0 bottom-3 z-0 flex flex-col items-center justify-end gap-1 text-center"
             aria-hidden="true"

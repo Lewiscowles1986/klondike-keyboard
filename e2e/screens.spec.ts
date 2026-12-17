@@ -1,12 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-/**
- * The app shell: three screens over one game.
- *
- * These cover what a layout change can break without any single piece looking
- * wrong: the deal surviving a trip to the settings, keys being the board's
- * alone, and the menu existing on a phone where it is most needed.
- */
+/** The app shell: the deal surviving a screen change, keys belonging to the board, the phone menu. */
 
 const board = (page: Page) => page.getByTestId('board');
 const app = (page: Page) => page.getByTestId('app');
@@ -16,12 +10,7 @@ async function open(page: Page, url = '/') {
   await expect(board(page)).toBeVisible();
 }
 
-/**
- * A scriptable Xbox pad, so the shipped layout has a device to apply to.
- *
- * Bindings are per pad, so a browser with no controller attached correctly
- * shows nothing bound - there is nothing to draw the overlay from.
- */
+/** An Xbox pad, so the shipped layout has a device to apply to (D12). */
 async function installXboxPad(page: Page) {
   await page.addInitScript(() => {
     const pad = {
@@ -75,8 +64,7 @@ test.describe('screens', () => {
   });
 
   test('show the menu as a bottom bar on a phone', async ({ page }) => {
-    // The bar is the only navigation on a phone, so it has to be there and
-    // reachable, not merely present in the DOM.
+    // The bar is the only navigation on a phone, so it has to be there and reachable, not merely present in the DOM.
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);
 
@@ -120,9 +108,7 @@ test.describe('browser keys', () => {
     await open(page);
     await expect(board(page)).toBeFocused();
 
-    // `d` would otherwise type nothing, but the assertion that matters is that
-    // the event was cancelled: that is what makes a punctuation or arrow key
-    // safely bindable.
+    // What matters is that the event was cancelled, which is what makes a key safely bindable.
     const prevented = await page.evaluate(() => {
       const event = new KeyboardEvent('keydown', { key: 'd', bubbles: true, cancelable: true });
       window.dispatchEvent(event);
@@ -174,8 +160,7 @@ test.describe('browser keys', () => {
   test('Space still activates a focused button', async ({ page }) => {
     await open(page);
 
-    // The toolbar's New Game button is a real button. Claiming Space while it
-    // has focus would make the page unusable with a keyboard alone.
+    // The toolbar's New Game button is a real button. Claiming Space while it has focus would make the page unusable with a keyboard alone.
     const draw = page.getByTestId('toolbar-draw');
     await draw.focus();
 
@@ -197,8 +182,7 @@ test.describe('controller screen', () => {
   test('draws the pad a player picks, and lists what each control is bound to', async ({
     page,
   }) => {
-    // A bound pad, so the drawing has something to show. Bindings belong to a
-    // device, so with no pad connected there is deliberately nothing bound.
+    // A bound pad, since bindings belong to a device (D12).
     await installXboxPad(page);
     await page.goto('/#/controllers');
     await expect(page.getByTestId('gamepad-status')).toContainText('Xbox Wireless Controller');
@@ -209,8 +193,7 @@ test.describe('controller screen', () => {
       'xbox-wireless'
     );
 
-    // The Xbox layout ships with defaults, so the drawing says what is bound
-    // without the player having to read a table.
+    // The Xbox layout ships with defaults, so the drawing says what is bound without the player having to read a table.
     const activate = page.locator('[data-input="button:0"]');
     await expect(activate).toHaveAttribute('data-bound', 'true');
     await expect(activate).toHaveAttribute(
@@ -220,8 +203,7 @@ test.describe('controller screen', () => {
 
     await page.getByTestId('pad-diagram-snes-usb').click();
     await expect(page.getByTestId('pad-overlay')).toHaveAttribute('data-diagram', 'snes-usb');
-    // The SNES adapter reports its d-pad as axes, not buttons, and the shipped
-    // layout steps on axis 0 - so that is the control the drawing must have.
+    // The SNES d-pad is axes, so axis 0 is the control the drawing must have.
     await expect(page.locator('[data-control="dpad-left"]')).toHaveAttribute(
       'data-input',
       'axis:0:-'
@@ -231,9 +213,7 @@ test.describe('controller screen', () => {
   test('offers the generic grid last, so a pad with no drawing can still be read', async ({
     page,
   }) => {
-    // The grid is what a pad without a drawing gets, and it is the only view
-    // that names raw button indices. It used to be reachable only by having no
-    // profile at all, so choosing a named drawing left no way back to it.
+    // The grid names raw button indices, so it must stay reachable from any drawing.
     await installXboxPad(page);
     await page.goto('/#/controllers');
     await page.getByTestId('pad-diagram-xbox-wireless').click();

@@ -1,12 +1,6 @@
 import { GAME_SCROLL_KEYS, isActivationTarget, isFormControlTarget, shouldPreventDefault } from './browser-keys';
 
-/**
- * The rule that decides when the game may take a key from the browser.
- *
- * This is the difference between "the game listens for keys" and "the game can
- * bind a key". Space, arrows and punctuation all have browser behaviour, and
- * without suppressing it a binding for them is unreliable at best.
- */
+/** The rule that decides when the game may take a key from the browser (D7). */
 describe('shouldPreventDefault', () => {
   const plain = (key: string) => ({ key });
 
@@ -60,8 +54,7 @@ describe('shouldPreventDefault', () => {
     ).toBe(false);
 
     const editable = document.createElement('div');
-    // Set as markup, which is how an editable region is really declared. The
-    // property alone does not create the attribute in jsdom.
+    // Set as markup, which is how an editable region is really declared. The property alone does not create the attribute in jsdom.
     editable.setAttribute('contenteditable', 'true');
     expect(
       shouldPreventDefault(plain('d'), { hasBinding: true, gameOwnsKeys: true, target: editable })

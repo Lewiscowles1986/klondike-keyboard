@@ -1,15 +1,7 @@
 import type { Card } from '@/lib/cards';
 import { cn, isRedSuitCard } from '@/lib/utils';
 
-/**
- * A playing card drawn from type and CSS rather than an image atlas.
- *
- * The board can shrink to seven columns on a 320px phone, which is roughly
- * 40px per card. At that size a full pip arrangement is unreadable, so the
- * rank and suit are always drawn in the corners and the centre carries a large
- * suit glyph (or the face letter). It stays legible at every size and costs no
- * network requests, which is what offline play needs.
- */
+/** A card drawn from type and CSS, legible at phone size and free to load (D22). */
 
 const FACE_LETTERS = new Set(['J', 'Q', 'K']);
 
@@ -38,13 +30,7 @@ export function PlayingCard({
   return (
     <div
       data-testid={card.faceUp ? 'card' : 'card-back'}
-      /*
-       * The card's identity as data, e.g. `A♣`. The visible text is drawn three
-       * times (two corners and a centre glyph) because that is how a real card
-       * reads at a glance, so the text content is not a reliable description of
-       * which card this is - and a test or a future consumer should not have to
-       * know how many times the rank is printed.
-       */
+      // The card's identity as data, `A♣`, since the visible rank is printed three times (D21).
       data-card={card.faceUp ? `${card.rank}${card.suit}` : undefined}
       data-selected={selected ? 'true' : undefined}
       aria-label={card.faceUp ? `${card.rank} of ${suitName(card.suit)}` : 'Face-down card'}
