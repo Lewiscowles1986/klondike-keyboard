@@ -28,14 +28,14 @@ test('an Ace on the tableau can be moved to its foundation with F', async ({ pag
   await openSeededGame(page, 18);
 
   const card = tableauCard(page, 0);
-  await expect(card).toHaveText('A♣');
+  await expect(card).toHaveAttribute('data-card', 'A♣');
 
   await board(page).focus();
   await page.keyboard.press('1');
   await page.keyboard.press('f');
 
   // The Ace leaves the tableau and now tops the third foundation pile.
-  await expect(foundationCard(page, 3)).toHaveText('A♣');
+  await expect(foundationCard(page, 3)).toHaveAttribute('data-card', 'A♣');
   await expect(page.getByTestId('tableau-0').getByTestId('card')).toHaveCount(0);
 });
 
@@ -43,7 +43,7 @@ test('F does nothing when the selected card cannot go to a foundation', async ({
   // Seed 1 deals 9♠ on top of column 1: not an Ace, so no foundation exists for it.
   await openSeededGame(page, 1);
 
-  await expect(tableauCard(page, 0)).toHaveText('9♠');
+  await expect(tableauCard(page, 0)).toHaveAttribute('data-card', '9♠');
 
   await board(page).focus();
   await page.keyboard.press('1');
@@ -51,23 +51,23 @@ test('F does nothing when the selected card cannot go to a foundation', async ({
 
   // No foundation pile gained a card.
   await expect(page.getByTestId(/^foundation-\d+$/).getByTestId('card')).toHaveCount(0);
-  await expect(tableauCard(page, 0)).toHaveText('9♠');
+  await expect(tableauCard(page, 0)).toHaveAttribute('data-card', '9♠');
 });
 
 test('an illegal tableau move is rejected and leaves both columns unchanged', async ({ page }) => {
   // Seed 1: 9♠ on column 1, 2♦ on column 2. A 9 cannot be placed on a 2.
   await openSeededGame(page, 1);
 
-  await expect(tableauCard(page, 0)).toHaveText('9♠');
-  await expect(tableauCard(page, 1)).toHaveText('2♦');
+  await expect(tableauCard(page, 0)).toHaveAttribute('data-card', '9♠');
+  await expect(tableauCard(page, 1)).toHaveAttribute('data-card', '2♦');
   const column2Before = await page.getByTestId('tableau-1').getByTestId('card').count();
 
   await board(page).focus();
   await page.keyboard.press('1'); // select 9♠
   await page.keyboard.press('2'); // attempt to move onto 2♦
 
-  await expect(tableauCard(page, 0)).toHaveText('9♠');
-  await expect(tableauCard(page, 1)).toHaveText('2♦');
+  await expect(tableauCard(page, 0)).toHaveAttribute('data-card', '9♠');
+  await expect(tableauCard(page, 1)).toHaveAttribute('data-card', '2♦');
   await expect(page.getByTestId('tableau-1').getByTestId('card')).toHaveCount(column2Before);
 });
 
@@ -76,14 +76,14 @@ test('a legal tableau move relocates the selected card', async ({ page }) => {
   // alternating-colour placement.
   await openSeededGame(page, 17);
 
-  await expect(tableauCard(page, 0)).toHaveText('6♦');
+  await expect(tableauCard(page, 0)).toHaveAttribute('data-card', '6♦');
   const column2Before = await page.getByTestId('tableau-1').getByTestId('card').count();
 
   await board(page).focus();
   await page.keyboard.press('1'); // select 6♦
   await page.keyboard.press('2'); // move onto 7♠
 
-  await expect(tableauCard(page, 1)).toHaveText('6♦');
+  await expect(tableauCard(page, 1)).toHaveAttribute('data-card', '6♦');
   await expect(page.getByTestId('tableau-1').getByTestId('card')).toHaveCount(column2Before + 1);
   await expect(page.getByTestId('tableau-0').getByTestId('card')).toHaveCount(0);
 });
@@ -112,16 +112,16 @@ test('the top foundation card can be taken out and placed on a legal tableau col
 
   // A♣ tops column 2, so it goes to the club foundation (Shift+4 → pile 3).
   await sendToFoundation(page, 1);
-  await expect(foundationTop(page, 3)).toHaveText('A♣');
+  await expect(foundationTop(page, 3)).toHaveAttribute('data-card', 'A♣');
 
   // Column 3 tops 2♣ (same colour, no use), column 1 tops 2♦ (a legal spot).
   await page.keyboard.press('Shift+4');
-  await expect(foundationTop(page, 3)).toHaveClass(/border-yellow-400/);
+  await expect(foundationTop(page, 3)).toHaveAttribute('data-selected', 'true');
 
   await page.keyboard.press('1');
 
   await expect(page.getByTestId('foundation-3').getByTestId('card')).toHaveCount(0);
-  await expect(tableauCard(page, 0)).toHaveText('A♣');
+  await expect(tableauCard(page, 0)).toHaveAttribute('data-card', 'A♣');
 });
 
 test('a foundation card is rejected by a tableau column it cannot legally join', async ({
@@ -130,7 +130,7 @@ test('a foundation card is rejected by a tableau column it cannot legally join',
   await openSeededGame(page, 197);
 
   await sendToFoundation(page, 1);
-  await expect(foundationTop(page, 3)).toHaveText('A♣');
+  await expect(foundationTop(page, 3)).toHaveAttribute('data-card', 'A♣');
   const column4Before = await page.getByTestId('tableau-3').getByTestId('card').count();
 
   // Column 4 tops 2♣. An Ace is one rank below a 2, but the colours match, so
@@ -138,8 +138,8 @@ test('a foundation card is rejected by a tableau column it cannot legally join',
   await page.keyboard.press('Shift+4');
   await page.keyboard.press('4');
 
-  await expect(foundationTop(page, 3)).toHaveText('A♣');
-  await expect(tableauCard(page, 3)).toHaveText('2♣');
+  await expect(foundationTop(page, 3)).toHaveAttribute('data-card', 'A♣');
+  await expect(tableauCard(page, 3)).toHaveAttribute('data-card', '2♣');
   await expect(page.getByTestId('tableau-3').getByTestId('card')).toHaveCount(column4Before);
 });
 
@@ -151,15 +151,15 @@ test('only the visible foundation card can be taken, not one buried underneath',
   await sendToFoundation(page, 1); // A♣ onto pile 3
   await sendToFoundation(page, 3); // 2♣ on top of it
 
-  await expect(foundationTop(page, 3)).toHaveText('2♣');
+  await expect(foundationTop(page, 3)).toHaveAttribute('data-card', '2♣');
 
   // Selecting the pile picks its top card, so the move takes the 2♣ and
   // leaves the Ace behind.
   await page.keyboard.press('Shift+4');
   await page.keyboard.press('3');
 
-  await expect(foundationTop(page, 3)).toHaveText('A♣');
-  await expect(tableauCard(page, 2)).toHaveText('2♣');
+  await expect(foundationTop(page, 3)).toHaveAttribute('data-card', 'A♣');
+  await expect(tableauCard(page, 2)).toHaveAttribute('data-card', '2♣');
 });
 
 test('Shift+1-4 does nothing for an empty foundation pile', async ({ page }) => {
@@ -170,8 +170,8 @@ test('Shift+1-4 does nothing for an empty foundation pile', async ({ page }) => 
 
   // With nothing in hand, the digit picks the column instead of moving a card.
   await expect(page.getByTestId(/^foundation-\d+$/).getByTestId('card')).toHaveCount(0);
-  await expect(tableauCard(page, 0)).toHaveText('2♦');
-  await expect(tableauCard(page, 0)).toHaveClass(/border-yellow-400/);
+  await expect(tableauCard(page, 0)).toHaveAttribute('data-card', '2♦');
+  await expect(tableauCard(page, 0)).toHaveAttribute('data-selected', 'true');
 });
 
 test('selecting the same foundation pile twice deselects it', async ({ page }) => {
@@ -179,16 +179,16 @@ test('selecting the same foundation pile twice deselects it', async ({ page }) =
 
   await sendToFoundation(page, 1);
   await page.keyboard.press('Shift+4');
-  await expect(foundationTop(page, 3)).toHaveClass(/border-yellow-400/);
+  await expect(foundationTop(page, 3)).toHaveAttribute('data-selected', 'true');
 
   await page.keyboard.press('Shift+4');
-  await expect(foundationTop(page, 3)).not.toHaveClass(/border-yellow-400/);
+  await expect(foundationTop(page, 3)).not.toHaveAttribute('data-selected', 'true');
 
   // With nothing in hand, a column key selects that column rather than moving
   // a card out of the foundation.
   await page.keyboard.press('1');
-  await expect(foundationTop(page, 3)).toHaveText('A♣');
-  await expect(tableauCard(page, 0)).toHaveText('2♦');
+  await expect(foundationTop(page, 3)).toHaveAttribute('data-card', 'A♣');
+  await expect(tableauCard(page, 0)).toHaveAttribute('data-card', '2♦');
 });
 
 test('Esc deselects a foundation card', async ({ page }) => {
@@ -198,7 +198,7 @@ test('Esc deselects a foundation card', async ({ page }) => {
   await page.keyboard.press('Shift+4');
   await page.keyboard.press('Escape');
 
-  await expect(foundationTop(page, 3)).not.toHaveClass(/border-yellow-400/);
+  await expect(foundationTop(page, 3)).not.toHaveAttribute('data-selected', 'true');
 });
 
 test('selecting a waste card clears a foundation selection', async ({ page }) => {
@@ -206,8 +206,8 @@ test('selecting a waste card clears a foundation selection', async ({ page }) =>
 
   await sendToFoundation(page, 1);
   await page.keyboard.press('Shift+4');
-  await expect(foundationTop(page, 3)).toHaveClass(/border-yellow-400/);
+  await expect(foundationTop(page, 3)).toHaveAttribute('data-selected', 'true');
 
   await page.keyboard.press('w');
-  await expect(foundationTop(page, 3)).not.toHaveClass(/border-yellow-400/);
+  await expect(foundationTop(page, 3)).not.toHaveAttribute('data-selected', 'true');
 });

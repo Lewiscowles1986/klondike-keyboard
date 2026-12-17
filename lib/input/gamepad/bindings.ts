@@ -265,14 +265,26 @@ export type GamepadProfile = {
 export type PadHardwareIds = { vendor: string; product: string };
 
 /**
- * Reads the vendor/product ids Chromium appends to a pad id, e.g.
- * `usb gamepad (Vendor: 0810 Product: e501)`. Returns `null` for browsers that
- * report only a name.
+ * Firefox puts the ids in front of the name instead of in brackets after it,
+ * e.g. `045e-02fd-Xbox Wireless Controller`.
+ */
+const PREFIXED_IDS = /^([0-9a-f]{4})-([0-9a-f]{4})-(.+)$/i;
+
+/**
+ * Reads the vendor/product ids a browser attaches to a pad id.
+ *
+ * Chromium appends them, e.g. `usb gamepad (Vendor: 0810 Product: e501)`;
+ * Firefox prefixes them, e.g. `045e-02fd-Xbox Wireless Controller`. Returns
+ * `null` for browsers that report the name alone.
  */
 export function parseHardwareIds(id: string): PadHardwareIds | null {
   const match = /vendor:\s*([0-9a-f]{1,4})\s+product:\s*([0-9a-f]{1,4})/i.exec(id);
-  if (!match) return null;
-  return { vendor: match[1].toLowerCase(), product: match[2].toLowerCase() };
+  if (match) return { vendor: match[1].toLowerCase(), product: match[2].toLowerCase() };
+
+  const prefixed = PREFIXED_IDS.exec(id.trim());
+  if (prefixed) return { vendor: prefixed[1].toLowerCase(), product: prefixed[2].toLowerCase() };
+
+  return null;
 }
 
 function profileMatches(profile: GamepadProfile, id: string): boolean {
@@ -298,14 +310,16 @@ function profileMatches(profile: GamepadProfile, id: string): boolean {
 /**
  * Normalises a pad id for comparison.
  *
- * Chrome appends the hardware ids, so the same controller reports as
- * `Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)`
- * on one machine and without the suffix on another. Both are the same pad, so
- * the vendor/product tail is dropped and only the model name is compared.
+ * Browsers report the same pad differently: Chrome appends the hardware ids,
+ * `Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)`,
+ * and Firefox prefixes them, `045e-02fd-Xbox Wireless Controller`. Both are
+ * the same controller, so the ids are dropped and only the model name is
+ * compared.
  */
 export function normalisePadId(id: string): string {
   const stripped = id
     .toLowerCase()
+    .replace(PREFIXED_IDS, '$3')
     .replace(/\s*\(?\s*vendor:\s*[0-9a-f]+.*$/, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -343,8 +357,10 @@ const SNES_USB_BINDINGS: GamepadBindings = {
   'button:1': { kind: 'game-event', event: { type: 'cancel' } },
   'button:2': { kind: 'activate' },
   'button:3': { kind: 'game-event', event: { type: 'draw' } },
-  'button:4': { kind: 'step-focus', delta: -1 },
-  'button:5': { kind: 'step-focus', delta: 1 },
+  'axis:0:-': { kind: 'step-focus', delta: -1 },
+  'axis:0:+': { kind: 'step-focus', delta: 1 },
+  'axis:1:-': { kind: 'switch-section', delta: 1 },
+  'axis:1:+': { kind: 'switch-section', delta: -1 },
   'button:9': { kind: 'game-event', event: { type: 'new-game' } },
 };
 

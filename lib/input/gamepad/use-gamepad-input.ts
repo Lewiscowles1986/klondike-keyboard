@@ -78,6 +78,21 @@ export type GamepadInputState = {
   clearBindings: () => void;
   /** Replaces every binding, e.g. from a pasted mapping. Invalid input is ignored. */
   replaceBindings: (raw: string) => void;
+  /**
+   * Every input currently held on the pad in play, for the button tester.
+   * Empty when nothing is down, and empty in play mode for pads that are not
+   * connected.
+   */
+  held: GamepadInputKey[];
+  /**
+   * Every input the connected pads have reported since they appeared.
+   *
+   * The tester uses this to show controls a drawing does not know about, so a
+   * guessed button index can never make a working button invisible.
+   */
+  seenInputs: GamepadInputKey[];
+  /** The id of the pad in play, normalised, for keying its learned layout. */
+  padKey: string | null;
 };
 
 /** Where `stepFocus` starts on a pad that has never been used. */
@@ -197,9 +212,9 @@ function storage(): Storage | null {
  */
 export function useGamepadInput(
   emitter: Emitter<GameEvent>,
-  options: { enabled?: boolean } = {}
+  options: { enabled?: boolean; observe?: boolean } = {}
 ): GamepadInputState {
-  const { enabled = true } = options;
+  const { enabled = true, observe = false } = options;
   const supported =
     typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function';
 
@@ -221,6 +236,8 @@ export function useGamepadInput(
   const [focus, setFocus] = useState<GamepadFocus | null>(null);
   const [listeningFor, setListeningFor] = useState<GamepadActionId | null>(null);
   const [lastInput, setLastInput] = useState<GamepadLastInput | null>(null);
+  const [held, setHeld] = useState<GamepadInputKey[]>([]);
+  const [seenInputs, setSeenInputs] = useState<GamepadInputKey[]>([]);
 
   /**
    * Shipped defaults apply only to the pad they were made for, and only until
@@ -289,6 +306,14 @@ export function useGamepadInput(
   }, [connectedPadIds, profileChoices]);
 
   const bindingsRef = useRef(bindings);
+  /**
+   * Whether the pad is only being observed, read by the poll loop each frame.
+   *
+   * Deliberately a ref rather than an effect dependency: changing screens must
+   * not tear down and rebuild the loop, because a rebuilt tracker has no record
+   * of the pads it had already published and would miss a disconnect.
+   */
+  const observeRef = useRef(observe);
   const padIdRef = useRef<string | null>(padId);
   const choicesRef = useRef(profileChoices);
   const listeningRef = useRef<GamepadActionId | null>(null);
@@ -297,6 +322,10 @@ export function useGamepadInput(
   useEffect(() => {
     bindingsRef.current = bindings;
   }, [bindings]);
+
+  useEffect(() => {
+    observeRef.current = observe;
+  }, [observe]);
 
   useEffect(() => {
     choicesRef.current = profileChoices;
@@ -413,7 +442,9 @@ export function useGamepadInput(
 
     // The tracker asks for bindings every frame; this is the resolved set, so
     // a shipped profile is live as soon as the pad is reported.
-    const tracker = createGamepadTracker(() => bindingsRef.current);
+    const tracker = createGamepadTracker(() => bindingsRef.current, () => ({
+      observe: observeRef.current,
+    }));
     let frame = 0;
     let running = true;
 
@@ -480,6 +511,16 @@ export function useGamepadInput(
         setLastInput({ input, padIndex: pad.index, at: now });
       }
 
+      // Only published when the set really changes: a pad with a stick resting
+      // on nothing reports an empty set every frame, and re-rendering the whole
+      // board sixty times a second for that would be free work.
+      setHeld((previous) =>
+        previous.length === result.held.length &&
+        previous.every((input, index) => input === result.held[index])
+          ? previous
+          : result.held
+      );
+
       const capturing = listeningRef.current;
       if (capturing && result.inputs.length > 0) {
         const action = GAMEPAD_ACTION_BY_ID[capturing].action;
@@ -492,6 +533,16 @@ export function useGamepadInput(
       }
 
       publishPads();
+
+      // Cheap to compare and only grows, so a re-render happens only when the
+      // player presses a control the pad had not used before.
+      const seen = tracker.seenInputs();
+      setSeenInputs((previous) =>
+        previous.length === seen.length && previous.every((input, index) => input === seen[index])
+          ? previous
+          : seen
+      );
+
       frame = requestAnimationFrame(tick);
     };
 
@@ -555,5 +606,8 @@ export function useGamepadInput(
     unbind,
     clearBindings,
     replaceBindings,
+    held,
+    seenInputs,
+    padKey: padId === null ? null : normalisePadId(padId),
   };
 }

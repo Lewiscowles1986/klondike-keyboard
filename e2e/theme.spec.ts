@@ -24,12 +24,16 @@ test('theme tokens resolve to real computed colors', async ({ page }) => {
     };
   });
 
-  expect(styles.bodyBackground).toBe('rgb(255, 255, 255)');
-  expect(styles.boardBackground).toBe('rgb(255, 255, 255)');
-  expect(styles.boardRadius).toBe('8px');
+  // The table is the artwork's dark felt, not a white card on a white page.
+  expect(styles.bodyBackground).toBe('rgb(8, 33, 25)');
+  // The table paints itself from `--felt`; the check is that it is not
+  // transparent and not the default white, which is what a broken token gives.
+  expect(styles.boardBackground).not.toBe('rgba(0, 0, 0, 0)');
+  expect(styles.boardBackground).not.toBe('rgb(255, 255, 255)');
+  expect(styles.boardRadius).toBe('16px');
   // Exact value: `color` can never be '' or transparent, so a negative
   // assertion here would pass even with a broken token.
-  expect(styles.boardColor).toBe('rgb(2, 8, 23)');
+  expect(styles.boardColor).toBe('rgb(243, 247, 245)');
 });
 
 /**

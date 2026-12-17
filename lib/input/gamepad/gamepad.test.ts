@@ -25,6 +25,7 @@ import {
 } from './bindings';
 import {
   AXIS_THRESHOLD,
+  compareInputs,
   createGamepadTracker,
   REPEAT_DELAY_MS,
   REPEAT_INTERVAL_MS,
@@ -37,7 +38,7 @@ import {
   type GamepadFocus,
 } from './use-gamepad-input';
 
-const BUTTON_COUNT = 16;
+const BUTTON_COUNT = 18;
 
 function pad(
   overrides: Partial<GamepadSnapshot> & { pressed?: number[]; axes?: number[] } = {}
@@ -360,13 +361,18 @@ describe('pad profiles', () => {
       expect(profileForPadId('USB Gamepad (Vendor: 0810 Product: 1234)')).toBeNull();
     });
 
-    it('ships the SNES layout, which needs no shoulders because the cursor is one ring', () => {
+    it('ships the SNES layout, stepping on the d-pad axes the adapter reports', () => {
+      // The d-pad arrives as axes on this adapter, not as buttons: left/right
+      // on axis 0, up/down on axis 1. An earlier layout bound buttons 4/5 and
+      // could never fire on hardware that only sends axes.
       expect(profileForPadId(REPORTED)?.bindings).toEqual({
         'button:1': { kind: 'game-event', event: { type: 'cancel' } },
         'button:2': { kind: 'activate' },
         'button:3': { kind: 'game-event', event: { type: 'draw' } },
-        'button:4': { kind: 'step-focus', delta: -1 },
-        'button:5': { kind: 'step-focus', delta: 1 },
+        'axis:0:-': { kind: 'step-focus', delta: -1 },
+        'axis:0:+': { kind: 'step-focus', delta: 1 },
+        'axis:1:-': { kind: 'switch-section', delta: 1 },
+        'axis:1:+': { kind: 'switch-section', delta: -1 },
         'button:9': { kind: 'game-event', event: { type: 'new-game' } },
       });
     });
@@ -374,7 +380,7 @@ describe('pad profiles', () => {
     it('is recognised from a connected pad just like the Xbox one', () => {
       const resolved = resolveBindings({}, false, [REPORTED]);
       expect(resolved.profile?.label).toBe('Pi-Hut SNES controller');
-      expect(Object.keys(resolved.bindings)).toHaveLength(6);
+      expect(Object.keys(resolved.bindings)).toHaveLength(8);
     });
   });
 
@@ -399,6 +405,19 @@ describe('pad profiles', () => {
     // No ids reported at all.
     expect(parseHardwareIds('USB Gamepad')).toBeNull();
     expect(parseHardwareIds('')).toBeNull();
+  });
+
+  it('reads the hardware ids Firefox prefixes', () => {
+    // Firefox reports `045e-02fd-<name>` instead of a bracketed suffix. Missing
+    // this left the pad unbound, because the profile matches on ids.
+    expect(parseHardwareIds('045e-02fd-Xbox Wireless Controller')).toEqual({
+      vendor: '045e',
+      product: '02fd',
+    });
+    expect(normalisePadId('045e-02fd-Xbox Wireless Controller')).toBe('xbox wireless controller');
+    expect(profileForPadId('045e-02fd-Xbox Wireless Controller')?.label).toBe(
+      'Xbox Wireless Controller'
+    );
   });
 
   it('ships the verified Xbox layout', () => {
@@ -554,6 +573,50 @@ describe('pads that share a device id', () => {
   });
 });
 
+describe('ordering inputs', () => {
+  /**
+   * `seenInputs` is rendered as a list under the drawing, so its order is what
+   * the player reads. It has to be a total order over the pad's inputs, or the
+   * list reshuffles every time a new button is pressed.
+   */
+  it('orders buttons before axes, whatever their indices', () => {
+    expect(compareInputs('button:0', 'axis:0:+')).toBeLessThan(0);
+    expect(compareInputs('axis:0:+', 'button:5')).toBeGreaterThan(0);
+  });
+
+  it('orders by index within a kind, numerically rather than as text', () => {
+    // A string sort would put button 10 before button 7.
+    expect(compareInputs('button:7', 'button:10')).toBeLessThan(0);
+    expect(compareInputs('button:10', 'button:7')).toBeGreaterThan(0);
+  });
+
+  it('orders an axis by index before direction', () => {
+    expect(compareInputs('axis:1:-', 'axis:0:+')).toBeGreaterThan(0);
+    expect(compareInputs('axis:0:-', 'axis:0:+')).toBeLessThan(0);
+    expect(compareInputs('axis:0:+', 'axis:0:-')).toBeGreaterThan(0);
+  });
+
+  it('sorts a shuffled list into buttons then axes by index', () => {
+    const inputs = ['axis:1:+', 'button:10', 'axis:0:-', 'button:2', 'axis:0:+'];
+
+    expect([...inputs].sort(compareInputs)).toEqual([
+      'button:2',
+      'button:10',
+      'axis:0:-',
+      'axis:0:+',
+      'axis:1:+',
+    ]);
+  });
+
+  it('falls back to text order for anything it cannot parse', () => {
+    // Nothing in the app produces an unparseable key, but the comparator is
+    // exported and a thrown error here would take out the whole list.
+    expect(compareInputs('junk', 'button:1')).toBeGreaterThan(0);
+    expect(compareInputs('button:1', 'junk')).toBeLessThan(0);
+    expect(compareInputs('junk', 'alskdf')).toBeGreaterThan(0);
+  });
+});
+
 describe('gamepad tracker', () => {
   const trackerWith = (bindings: Record<string, GamepadAction> = {}) =>
     createGamepadTracker(() => bindings);
@@ -690,6 +753,217 @@ describe('gamepad tracker', () => {
     const tracker = trackerWith({ 'button:0': DRAW });
     expect(tracker.poll([pad({ pressed: [0], connected: false })], 0).actions).toEqual([]);
     expect(tracker.connected()).toEqual([]);
+  });
+
+  it('reports every held input, which is what the tester lights up', () => {
+    const tracker = trackerWith({ 'button:0': DRAW });
+
+    expect(tracker.poll([pad({ pressed: [0, 3], axes: [0.9, 0, 0, 0] })], 0).held).toEqual([
+      'button:0',
+      'button:3',
+      'axis:0:+',
+    ]);
+
+    // Released inputs drop out, so the drawing cannot stay lit.
+    expect(tracker.poll([pad({ pressed: [] })], 16).held).toEqual([]);
+  });
+
+  it('keeps reporting a held input on every frame, unlike the press signal', () => {
+    // `inputs` is rising edges; `held` is state. The overlay needs the second,
+    // or a light would only flash for the frame the button went down.
+    const tracker = trackerWith({ 'button:0': DRAW });
+    tracker.poll([pad({ pressed: [0] })], 0);
+
+    expect(tracker.poll([pad({ pressed: [0] })], 16).inputs).toEqual([]);
+    expect(tracker.poll([pad({ pressed: [0] })], 16).held).toEqual(['button:0']);
+  });
+
+  it('orders several pads by index, not by the order they are reported', () => {
+    // `getGamepads` returns a sparse array whose order is not guaranteed, so the
+    // list shown to the player has to be sorted or it can jump around.
+    const tracker = trackerWith();
+    tracker.poll([pad({ index: 2 }), pad({ index: 0 })], 0);
+
+    expect(tracker.connected().map((meta) => meta.index)).toEqual([0, 2]);
+  });
+
+  it('remembers every input a pad has ever reported, so none stays invisible', () => {
+    // The tester lists these under the drawing; an input that vanished on
+    // release would make a working button look like a broken one.
+    const tracker = trackerWith();
+    tracker.poll([pad({ pressed: [1] })], 0);
+    tracker.poll([pad({ pressed: [] })], 16);
+
+    expect(tracker.seenInputs()).toEqual(['button:1']);
+  });
+
+  it('merges what every connected pad has reported into one ordered list', () => {
+    const tracker = trackerWith();
+    tracker.poll([pad({ index: 0, pressed: [3] }), pad({ index: 1, pressed: [1] })], 0);
+    tracker.poll([pad({ index: 0, axes: [0.9, 0, 0, 0] }), pad({ index: 1 })], 16);
+
+    // Buttons from both pads, numerically ordered, then the axis last.
+    expect(tracker.seenInputs()).toEqual(['button:1', 'button:3', 'axis:0:+']);
+  });
+
+  it('forgets a disconnected pad, so its inputs leave the list', () => {
+    const tracker = trackerWith();
+    tracker.poll([pad({ index: 0, pressed: [0] }), pad({ index: 1, pressed: [5] })], 0);
+    expect(tracker.seenInputs()).toEqual(['button:0', 'button:5']);
+
+    tracker.disconnect(1);
+
+    expect(tracker.connected().map((meta) => meta.index)).toEqual([0]);
+    expect(tracker.seenInputs()).toEqual(['button:0']);
+  });
+
+  it('stops reporting a disconnected pad as active', () => {
+    // The panel names the pad that last did something; naming one that is no
+    // longer plugged in would be a lie the player cannot act on.
+    const tracker = trackerWith();
+    tracker.poll([pad({ index: 0, pressed: [0] })], 0);
+    expect(tracker.active()).toMatchObject({ index: 0 });
+
+    tracker.disconnect(0);
+
+    expect(tracker.active()).toBeNull();
+  });
+
+  it('keeps the active pad when a different one is disconnected', () => {
+    const tracker = trackerWith();
+    tracker.poll([pad({ index: 0, pressed: [0] }), pad({ index: 1 })], 0);
+
+    tracker.disconnect(1);
+
+    expect(tracker.active()).toMatchObject({ index: 0 });
+  });
+
+  it('does not call a replacement pad active just because it reused a slot', () => {
+    // The browser reuses the lowest free index, so a pad plugged in after a
+    // disconnect arrives in the old one. Forgetting the active pad on
+    // disconnect is what stops that new pad - which has never been pressed -
+    // from being announced as the one in use.
+    const tracker = trackerWith();
+    tracker.poll([pad({ index: 0, pressed: [0] })], 0);
+
+    tracker.disconnect(0);
+    tracker.poll([pad({ index: 0, id: 'A Different Pad' })], 16);
+
+    expect(tracker.active()).toBeNull();
+    expect(tracker.connected()).toEqual([
+      expect.objectContaining({ index: 0, id: 'A Different Pad', lastActiveAt: null }),
+    ]);
+  });
+
+  it('reports the most recently used pad as active, even when it is not the lowest index', () => {
+    const tracker = trackerWith();
+    tracker.poll([pad({ index: 0, pressed: [0] }), pad({ index: 1 })], 0);
+    tracker.poll([pad({ index: 0, pressed: [0] }), pad({ index: 1, pressed: [2] })], 16);
+
+    expect(tracker.active()).toMatchObject({ index: 1 });
+  });
+
+  it('has no active pad until one is used', () => {
+    const tracker = trackerWith();
+    tracker.poll([pad()], 0);
+
+    expect(tracker.active()).toBeNull();
+  });
+
+  it('stops naming a pad as active once it vanishes without a disconnect event', () => {
+    // A pad can disappear from the reported set without the browser firing
+    // `gamepaddisconnected`. The panel must not keep naming a pad that is gone.
+    const tracker = trackerWith();
+    tracker.poll([pad({ index: 0, pressed: [0] })], 0);
+    expect(tracker.active()).toMatchObject({ index: 0 });
+
+    tracker.poll([], 16);
+
+    expect(tracker.connected()).toEqual([]);
+    expect(tracker.active()).toBeNull();
+  });
+
+  it('does not care about an input compared against itself', () => {
+    // `Array.prototype.sort` may compare an element with itself; a non-zero
+    // answer there would make the order unstable.
+    expect(compareInputs('button:1', 'button:1')).toBe(0);
+    expect(compareInputs('axis:0:+', 'axis:0:+')).toBe(0);
+  });
+
+  it('treats an analogous button value as pressed when it passes the threshold', () => {
+    // Some pads report an analogue trigger through `value` without ever setting
+    // `pressed`, so the value has to be read as well.
+    const tracker = trackerWith();
+    const analog = pad();
+    const result = tracker.poll(
+      [
+        {
+          ...analog,
+          buttons: [{ pressed: false, value: 0.9 }],
+        },
+      ],
+      0
+    );
+
+    expect(result.held).toEqual(['button:0']);
+  });
+
+  it('treats a button with no reported value as released', () => {
+    const tracker = trackerWith();
+    const analog = pad();
+    const result = tracker.poll(
+      [
+        {
+          ...analog,
+          buttons: [{ pressed: false }],
+        },
+      ],
+      0
+    );
+
+    expect(result.held).toEqual([]);
+  });
+});
+
+describe('observe mode', () => {
+  it('mirrors a pad without acting on its bindings', () => {
+    // The controller screen must not move a card behind the panel it is
+    // showing, so a bound button reports itself and nothing else.
+    const tracker = createGamepadTracker(() => ({ 'button:0': DRAW }), () => ({ observe: true }));
+
+    const result = tracker.poll([pad({ pressed: [0] })], 0);
+
+    expect(result.actions).toEqual([]);
+    expect(result.held).toEqual(['button:0']);
+    // Still reported, because a remap needs to capture whatever was pressed.
+    expect(result.inputs).toEqual([expect.objectContaining({ input: 'button:0' })]);
+  });
+
+  it('can switch between playing and observing without losing track of the pad', () => {
+    // The screen that is showing decides this, and changing screens must not
+    // make the tracker forget which pads it has seen.
+    let observe = true;
+    const tracker = createGamepadTracker(() => ({ 'button:1': DRAW }), () => ({ observe }));
+
+    expect(tracker.poll([pad({ pressed: [1] })], 0).actions).toEqual([]);
+
+    observe = false;
+    tracker.poll([pad({ pressed: [1] })], 16);
+    // Still held, so there is no new press to act on.
+    expect(tracker.poll([pad({ pressed: [1] })], 32).actions).toEqual([]);
+
+    expect(tracker.poll([pad({ pressed: [] })], 48).actions).toEqual([]);
+    expect(tracker.poll([pad({ pressed: [1] })], 64).actions).toHaveLength(1);
+  });
+
+  it('does not repeat a direction either, since nothing is acting', () => {
+    const tracker = createGamepadTracker(() => ({ 'button:0': STEP_FORWARD }), () => ({
+      observe: true,
+    }));
+
+    tracker.poll([pad({ pressed: [0] })], 0);
+    // Well past the repeat delay, and still nothing may fire.
+    expect(tracker.poll([pad({ pressed: [0] })], 10_000).actions).toEqual([]);
   });
 });
 

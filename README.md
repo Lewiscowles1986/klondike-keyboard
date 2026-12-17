@@ -2,6 +2,30 @@
 
 A Keyboard-controlled Klondike game, built with AI
 
+The look follows `public/social-preview.png`: a lit green felt table, electric cyan
+outlines, a gold wordmark. Everything is drawn from CSS and type - no sprite sheets - so
+the board stays sharp at every size and costs no network requests, which is what offline
+play needs.
+
+### Screens
+
+Three screens, over one game:
+
+- **Play** - the table, and as little else as possible.
+- **Controllers** - a pad you can press, and the remapping table. Testing happens here,
+  away from the table, so a bound button cannot move a card behind the panel.
+- **Settings** - the keyboard and touch reference, the current deal's link, and how the
+  app stores its data.
+
+The game lives above the screens, so leaving the table to remap a pad does not deal a
+fresh hand. The current screen is in the URL hash (`#/controllers`), which means a deep
+link works, the back gesture leaves a settings screen rather than the game, and a reload
+comes back to where you were.
+
+On a phone there is no room for both a table and a menu, so the menu is a bottom bar
+inside the thumb's reach; on a wider screen it is a row of tabs at the top. Either way
+only the play screen claims game keys, because a menu is full of things an `N` or a `1`
+should not do.
 
 ![Screen capture of the game board showing a classic Klondike or Solitaire game, with 7 columns of cards, ranging from one in the left-most to seven in the right-most, with all cards but the last in those 7 columns turned face-down so the card cannot be seen. At the top-right there is a 4 column foundation, sitting empty, and in the top-left is the waste pile, of cards face down, with no cards removed from the waste.](https://github.com/user-attachments/assets/4380cbde-2250-4089-8c12-35331d40415e)
 
@@ -35,15 +59,56 @@ whole run at the foundation.
 
 The board takes keyboard focus as soon as the page loads, so there is nothing to click first. Keys are ignored while the tab is inactive, and a key held down when the tab loses focus is released automatically rather than staying stuck. Holding a key does not auto-repeat: each physical press produces exactly one action.
 
+**A bound key has its browser default suppressed.** Without that, a game that listens for
+single letters is only borrowing them: Space and the arrow keys scroll the page out from
+under the table, and a binding for `'` would open Firefox's quick-find instead of doing
+anything. The policy (`lib/input/browser-keys.ts`) is deliberately narrow, because
+claiming keys is also how a page becomes unusable:
+
+- a bound key is always claimed, so any key the game documents can be bound reliably;
+- Space, the arrow keys and the paging keys are claimed while the play screen is showing,
+  whether or not they are bound;
+- anything with Ctrl, ⌘ or Alt is left alone - it belongs to a shortcut;
+- a key typed into a field is left alone;
+- Space and Enter on a focused button or link still activate it, so the page remains
+  usable with a keyboard alone.
+
+Suppression happens before the repeat check, so a key held down cannot scroll the page
+once per auto-repeat either.
+
 ### Gamepad
 
 A connected controller can drive the game. An **Xbox Wireless Controller** is bound
 automatically, so it is playable the moment it connects; every other pad starts unbound,
-because layouts differ between pads (and between people). The board shows a remap panel
-either way: press **Bind** next to an action, then press the button or push the stick.
-Press `<Esc>` to cancel. Bindings are saved in `localStorage` and survive a reload.
-**Show mapping** prints the saved JSON, which can be copied, shared, or pasted back and
-loaded to reproduce a layout exactly.
+because layouts differ between pads (and between people). The **Controllers** screen shows
+a remap panel either way: press **Bind** next to an action, then press the button or push
+the stick. Press `<Esc>` to cancel. Bindings are saved in `localStorage` and survive a
+reload. **Show mapping** prints the saved JSON, which can be copied, shared, or pasted
+back and loaded to reproduce a layout exactly.
+
+### Testing a pad
+
+The controllers screen also draws the pad. Press a button and the drawing lights up with
+the action that button commits to, which answers "what does this do?" faster than reading
+a table - and it names the raw input the browser reported, which is what you need when a
+pad reports something unexpected.
+
+Drawings ship for the Xbox pad, the Pi-Hut SNES pad, its Genesis sibling and the classic
+arcade stick; any other pad falls back to a grid of button indices. The drawing is a
+`<svg>` scaled from one 240x140 coordinate space, so the same artwork fits a phone and a
+desktop, and each control exposes its binding through an `aria-label` so the pad can be
+understood without seeing the colours.
+
+The grid is **Generic** in the picker, and it is offered like any other drawing rather than
+being shown only when nothing else fits. It is the one view that names the raw button
+indices a pad reports, so it is what you switch to when a preset's guess looks wrong - and
+it has to be a tab you can click, or picking a preset for an unfamiliar pad would leave no
+way back to the indices.
+
+Nothing on this screen can move a card: the pad is polled in **observe** mode, which
+reports presses, held inputs and bindings without acting on any of them. That is the
+reason it is a separate screen rather than a panel under the table - a pad whose Draw
+button is bound should not empty the deck while you are adjusting it.
 
 Six bindings play the whole game:
 
@@ -102,13 +167,13 @@ from a foundation is not a supported move.
 
 #### Shipped defaults
 
-Two pads are recognised out of the box:
+Four pads are recognised out of the box:
 
 | Pad | How it is recognised | Layout |
 | --- | --- | --- |
-| Xbox Wireless Controller | device name | A act, B deselect, X draw, LB/RB step, LT/RT jump sections, Back new game |
-| Pi-Hut SNES controller (`USB Gamepad`) | USB ids `0810:e501`, or the name as a fallback | A act, B deselect, X draw, d-pad step, Select new game |
-| Genesis / Mega Drive controller on the same adapter | the same ids, chosen in the panel | A act, B draw, Start deselect, Mode new game, d-pad steps and jumps sections |
+| Xbox Wireless Controller | device name | A act, B deselect, X draw, LB/RB step, LT/RT jump sections, Menu new game |
+| Pi-Hut SNES controller (`USB Gamepad`) | USB ids `0810:e501`, or the name as a fallback | B act, A deselect, Y draw, d-pad left/right steps and up/down jumps sections, Start new game |
+| Genesis / Mega Drive controller on the same adapter | the same ids, chosen in the panel | A act, B draw, C deselect, Start new game, d-pad steps and jumps sections |
 | Classic arcade controller | USB ids `0079:0006` | Button 1 act, 2 draw, 3 deselect, Start new game, stick axes 1/2 step and jump sections |
 
 The Pi-Hut USB adapter reports its own ids, not the controller's, so the same
@@ -137,9 +202,12 @@ them up before the choice existed. Two things can make it look absent on a fresh
 - **The first press may be spent revealing the pad.** It still acts for a pad whose layout
   needs no choice; for an ambiguous pad, press once, then pick.
 
-Matching prefers the USB vendor/product ids Chromium appends, because some pads report a
-generic name - `USB Gamepad` is used by many unrelated devices. The Xbox pad is matched on
-its name, ignoring those ids, so it works whether or not Chrome appends them.
+Matching prefers the USB vendor/product ids the browser reports, because some pads report
+a generic name - `USB Gamepad` is used by many unrelated devices. Chromium appends them
+(`usb gamepad (Vendor: 0810 Product: e501)`); Firefox prefixes them
+(`045e-02fd-Xbox Wireless Controller`). Both forms are read, so the same controller is
+recognised either way. The Xbox pad is matched on its name, ignoring those ids, so it works
+whether or not the browser reports them.
 
 Ids win whenever they are present: if a pad reports ids that match no profile, it is left
 unbound even if its name looks familiar. When a platform reports no ids at all, the name is
@@ -273,6 +341,18 @@ The end-to-end suite needs a browser. Locally it uses the installed Google Chrom
 in CI Playwright's bundled Chromium is used. To provision it locally, run
 `npx playwright install chromium`.
 
+`e2e/screens.spec.ts` covers the app shell rather than the game: the board surviving a
+trip to another screen, a phone's bottom bar, keys belonging to the board alone, the
+browser-default policy, and the pad drawing lighting up. The remaining specs navigate
+between screens as a player would, because the remap panel and the board are no longer on
+the same page.
+
+Card identity is exposed as `data-card` (e.g. `A♣`), and selection and cursor state as
+`data-selected` and `data-focused`. A card draws its rank three times - two corners and a
+centre glyph - because that is what makes it readable at 40px, so the tests assert the
+attribute rather than the text content, and the visual treatment can change without any
+test caring.
+
 ### Known bugs / areas of iteration
 
 > [!NOTE]  
@@ -288,6 +368,12 @@ This is not provided to "dunk on" AI, but it does represent areas I feel I would
   - [ ] the game should not "need" a UI (helps testing)  
   - [ ] the game should be able to put on a face-lift  
 - [ ] Non-semantic HTML elements used  
+      - [X] Partly addressed: the deck and the win overlay's action are real `<button>`s,
+        the navigation is a `<nav>` with `aria-current`, the board is labelled, the pad
+        drawing is an `<svg>` with a `<title>` and per-control `aria-label`s, and a status
+        line announces the pad's input in a live region. The card and pile elements are
+        still `<div>`s with click handlers, because a card is a click target that cannot
+        become a button without making a table of them into a tab-stop maze.
 - [X] No test suite  
 - [ ] No scoring or time display  
 - [ ] No saved game or ability to come back and resume play  
@@ -303,6 +389,9 @@ This is not provided to "dunk on" AI, but it does represent areas I feel I would
       - The board now takes focus on load, stops reacting while the tab is
         inactive, and drops keys held when focus is lost.
 - [ ] I'd like to play with Aural announcement to experiment with non-visual interface  
+      - Started: the play screen has a polite live region that names the pad's last input,
+        which is the smallest thing that makes a cursor visible to a screen reader. It is
+        not a spoken board yet.
 - [X] After completing the game, I was unable to use the N key, and had to hit the button for "New Game"  
       - I did not tab to it. I used a cursor.  
 

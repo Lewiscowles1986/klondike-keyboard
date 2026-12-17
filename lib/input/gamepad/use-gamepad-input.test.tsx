@@ -29,7 +29,7 @@ type Setup = {
   unmount: () => void;
 };
 
-function setupGamepad(options: { enabled?: boolean } = {}): Setup {
+function setupGamepad(options: { enabled?: boolean; observe?: boolean } = {}): Setup {
   const pads = installPadFixture();
   const emitter = createEmitter<GameEvent>();
   const events: GameEvent[] = [];
@@ -903,6 +903,57 @@ describe('storage edge cases', () => {
     // It cannot be attributed to a pad, so the profile is used instead.
     expect(setup.state().bindings['button:2']).toBeDefined();
     expect(localStorage.getItem(LEGACY_GAMEPAD_BINDINGS_STORAGE_KEY)).toBeNull();
+    setup.unmount();
+    setup.pads.restore();
+  });
+});
+
+describe('observe mode', () => {
+  it('reports presses and held inputs without playing them', async () => {
+    // The controller screen runs the same hook, so a bound button must be
+    // visible there without drawing a card behind the panel.
+    const setup = setupGamepad({ observe: true });
+    const pad = bindArcadePad(setup);
+    await setup.pads.frames(1);
+
+    setup.pads.press(pad, 1);
+    await setup.pads.frames(1);
+
+    expect(setup.events).toEqual([]);
+    expect(setup.state().lastInput?.input).toBe('button:1');
+    expect(setup.state().held).toEqual(['button:1']);
+
+    setup.pads.press(pad, 1, false);
+    await setup.pads.frames(1);
+    expect(setup.state().held).toEqual([]);
+
+    setup.unmount();
+    setup.pads.restore();
+  });
+
+  it('reports a held input on every frame, so a light does not flash once', async () => {
+    const setup = setupGamepad({ observe: true });
+    const pad = bindArcadePad(setup);
+    await setup.pads.frames(1);
+
+    setup.pads.press(pad, 1);
+    await setup.pads.frames(3);
+
+    expect(setup.state().held).toEqual(['button:1']);
+    setup.unmount();
+    setup.pads.restore();
+  });
+
+  it('leaves the held list alone when it has not changed', async () => {
+    // A resting stick must not re-render the board sixty times a second.
+    const setup = setupGamepad({ observe: true });
+    bindArcadePad(setup);
+    await setup.pads.frames(1);
+
+    const first = setup.state().held;
+    await setup.pads.frames(3);
+    expect(setup.state().held).toBe(first);
+
     setup.unmount();
     setup.pads.restore();
   });
