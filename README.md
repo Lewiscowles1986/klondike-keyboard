@@ -1,5 +1,8 @@
 # Klondike Keyboard
 
+[![Sponsor](https://img.shields.io/badge/sponsor-ko--fi-FF5E5B)](https://ko-fi.com/lewiscowles)
+[![Sponsor](https://img.shields.io/badge/sponsor-GitHub-0099ff?logo=github)](https://github.com/sponsors/Lewiscowles1986)
+
 Klondike solitaire you can play with a keyboard, a gamepad, or an arcade stick. It installs to a home screen and, after one visit, plays with no network.
 
 ![The game board: seven tableau columns, an empty foundation row, the deck and an empty waste pile](docs/assets/screenshots/board.png)
