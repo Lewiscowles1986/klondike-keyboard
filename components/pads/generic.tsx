@@ -72,7 +72,7 @@ export function GenericView(props: PadViewProps) {
 
       <PadDpad
         x={68}
-        y={106}
+        y={98}
         gap={13}
         size={7}
         controls={{
@@ -83,8 +83,8 @@ export function GenericView(props: PadViewProps) {
         }}
       />
       <PadDpad
-        x={140}
-        y={106}
+        x={170}
+        y={98}
         gap={13}
         size={7}
         controls={{
